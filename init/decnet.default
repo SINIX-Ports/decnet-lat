@@ -1,0 +1,162 @@
+# /etc/default/decnet - zentrale Konfiguration des DEC-Stacks auf SINIX.
+# Gelesen von /etc/init.d/decnet (DECnet-Endnode dnhost) UND von
+# /etc/init.d/latgwd (LAT->Telnet-Gateway). sh-Syntax: KEY=wert, keine
+# Leerzeichen um das =. Nur vom Administrator zu aendern.
+
+# ---------- DECnet-Endnode (dnhost) ----------
+
+# DECnet-Adresse area.node (PFLICHT): area 1-63, node 1-1023, z.B. 23.280.
+# Die Stations-MAC ergibt sich daraus: AA-00-04-00-<lo>-<hi> mit
+# addr = area*1024 + node. Wird bei pkgadd abgefragt.
+node=
+
+# Netzwerk-Schnittstelle (DLPI-Knoten /dev/dlpi/<iface>). Gilt fuer dnhost
+# UND fuer das LAT-Gateway (gleiche NIC).
+iface=wd0
+
+# Statischer designated router area.node, der benutzt wird, solange kein
+# Router-Hello gehoert wurde (leer = keiner / automatisch).
+router=
+
+# Ausfuehrlichkeit dnhost: 0 = still, 1 = info, 2 = debug
+verbose=1
+
+# 1 = annehmen, dass die Stations-MAC bereits VOR dem IP-Start auf die
+#     DECnet-MAC gesetzt wurde (DN_KEEPMAC; dnhost setzt sie dann nicht).
+# 0 = dnhost setzt die MAC selbst (muss dafuer vor dem IP-Stack laufen).
+keepmac=0
+
+# Knotenname (fuer latcli/latgwd). DECnet-Phase-IV-Regel: 1-6 Zeichen, nur
+# Buchstaben+Ziffern, mindestens ein Buchstabe (latcli/latgwd normalisieren:
+# Grossschrift, Sonderzeichen raus, cap 6). Wird bei pkgadd abgefragt.
+# Leer -> latgwd-Init zieht ihn passgenau zum DEC-IF ($iface) aus
+# /etc/default/inet (INTERFACES-Eintrag "iface:hostname:..." -> Feld 2).
+nodename=
+
+# ---------- SET HOST-Gateway (CTERM, in dnhost) ----------
+
+# CTERM-Host (DECnet-Objekt 42) in dnhost einschalten? yes/no. Dann landet
+# ein SET HOST <knoten> von einer VAX im SINIX-Login: dnhost reicht die
+# Sitzung an telnet weiter (wie latgwd bei LAT). Aenderung wirkt ab Reboot.
+cterm_enable=yes
+
+# Telnet-Ziel der SET HOST-Sitzungen (127.0.0.1:23 = lokaler Login).
+cterm_target=127.0.0.1:23
+
+# Terminaltyp, den telnetd gemeldet bekommt.
+cterm_term=vt100
+
+# ---------- Dateizugriff von VAXen (FAL, in dnhost) ----------
+
+# FAL-Server (DECnet-Objekt 17) einschalten? yes/no. Dann geht von VMS aus
+# DIR, TYPE, COPY, DELETE, RENAME auf diese Maschine, z.B.
+#   DIR PCD5T"norbert passwort"::
+# Benutzer und Passwort werden gegen die SINIX-Konten geprueft; jeder
+# Zugriff laeuft mit den Rechten dieses Benutzers in seinem Home-
+# Verzeichnis. (DECnet Phase IV uebertraegt das Passwort im Klartext.)
+fal_enable=yes
+
+# Lokales Konto fuer Zugriffe OHNE Benutzer/Passwort (VMS: Default-
+# DECnet-Konto), z.B. ein eigens angelegtes Gastkonto. Leer = solche
+# Zugriffe werden abgelehnt ("access not permitted").
+fal_default=
+
+# ---------- VMS-Mail (MAIL-11, in dnhost) ----------
+
+# MAIL-11-Empfang (DECnet-Objekt 27) einschalten? yes/no. Dann kommt eine
+# VMS-Nachricht an PCD5T::USER per /bin/rmail in /var/mail/user an
+# (lesbar mit mail/mailx), Absender als KNOTEN::BENUTZER. Versenden geht
+# unabhaengig davon mit dnmail bzw. "mail KNOTEN::BENUTZER" (Eintrag in
+# /etc/mail/mailsurr, vom Paket gesetzt).
+mail_enable=yes
+
+# ---------- Netzwerk-Management (NML, in dnhost) ----------
+
+# NML-Server (DECnet-Objekt 19) einschalten? yes/no. Dann beantwortet der
+# SINIX-Rechner von VMS aus  NCP> TELL PCD5T SHOW EXECUTOR / KNOWN NODES / KNOWN
+# CIRCUITS / KNOWN LINKS ...  - NUR LESEND (SET/ZERO werden abgelehnt).
+# Wie bei VMS ohne Zugangskontrolle: jeder im DECnet sieht Knotenliste und
+# aktive Verbindungen. Aenderung wirkt ab Reboot.
+nml_enable=yes
+
+# ---------- MOP (Maintenance Operation Protocol, in dnhost) ----------
+
+# MOP einschalten? yes/no. Der SINIX-Rechner meldet sich dann wie ein DEC-Geraet:
+# beantwortet REQUEST ID (SYSTEM ID: WD8003, "SINIX DECnetLAT") und REQUEST
+# COUNTERS, schickt alle 8-12 Minuten ein SYSID an AB-00-00-02-00-00 und
+# leitet Loopback-Rahmen weiter (NCP LOOP CIRCUIT ... PHYSICAL ADDRESS
+# AA-00-04-00-..). Kein Boot/Dump/Console. Werkzeug: dnmop. Ab Reboot.
+mop_enable=yes
+
+# ---------- MOP Downline Load (Bootserver, in dnhost) ----------
+
+# Bootserver einschalten? yes/no. Geraete, die per MOP booten (DECserver,
+# VAXstation, NetBSD/VAX ...), bekommen ihr Image von hier. Es wird nur
+# geantwortet, wenn das angeforderte Image vorhanden ist - ein anderer
+# Load-Host im LAN (VMS, mopd) wird nicht gestoert. Ab Reboot.
+mopload_enable=no
+
+# Verzeichnis der Images: <SOFTWARE-ID>.SYS, z.B. WWENG2.SYS (DECserver
+# 700/900TM/90M), oder - fuer Geraete ohne Software-ID - die MAC in
+# Kleinschrift: 08002b123456.SYS. Pruefen mit: dnmop image DATEI
+mopload_dir=/var/decnet/mop
+
+# Erlaubte Image-Formate (Komma-Liste): mop = VMS-/MOP-Images (VAX native,
+# RSX/DECserver, PMAX, Alpha), aout = a.out (NetBSD), elf = ELF32
+mopload_formats=mop,aout,elf
+
+# Nur diese Stationen bedienen (MACs, Komma oder Leerzeichen getrennt,
+# z.B. 08-00-2B-12-34-56); leer = alle
+mopload_stations=
+
+# yes = auf "wer hat das Image?" (Multicast) antworten; no = nur direkte
+# Anfragen bedienen (wenn ein anderer Load-Host zustaendig bleiben soll)
+mopload_volunteer=yes
+
+# ---------- LAT->Telnet-Gateway (latgwd) ----------
+
+# Gateway beim Boot starten? yes/no
+latgw_enable=yes
+
+# Angebotener LAT-Service-Name (so erscheint die Maschine am LAT).
+service=SINIX
+
+# Telnet-Ziel; 127.0.0.1:23 = lokaler SINIX-Login, oder <andere-ip>:23 ->
+# Gateway zu einem anderen Host.
+target=127.0.0.1:23
+
+# TERM, das dem telnetd gemeldet wird (SINIX-telnetd kann kein xterm-256color).
+term=vt100
+
+# Flusskontrolle Telnet->LAT (gegen verschluckte Zeichen bei langsamen LAT-
+# Clients). Leer = Binary-Default (chunk 80 Byte, gap 8 ms). Kleiner/langsamer
+# = schonender; groesser/schneller = mehr Durchsatz.
+chunk=
+gap=
+
+# ---------- LAT-Node-Cache (latcached) ----------
+
+# Node-Cache-Daemon beim Boot starten? yes/no. Hoert die Service-
+# Announcements aller LAT-Knoten passiv mit und pflegt daraus einen
+# persistenten Cache, damit latcli OHNE Announcement-Wartezeit verbindet.
+nodecache=yes
+
+# Cache-Datei: latcached schreibt sie (Mode 0644), latcli liest sie als
+# normaler User. Format (';'-getrennt): service;node;mac;rating;last_seen;ident
+nodecache_file=/var/decnet/nodecache
+
+# Hoechstzahl gemerkter Knoten. Ist der Cache voll, fliegt der am
+# laengsten nicht mehr gehoerte Eintrag (aeltester last_seen) zuerst raus.
+nodecache_max=1024
+
+# Schreibintervall des Daemons in Sekunden (nur wenn sich etwas geaendert hat).
+nodecache_save=30
+
+# Wartezeit von latcli in Sekunden, wenn der Service NICHT im Cache steht,
+# bevor es mit einer Meldung abbricht (Fast Path bei Cache-Treffer: 0 s).
+latcli_wait=30
+
+# ---------- Optional ueberschreibbar (sonst Script-Defaults) ----------
+# dnhost    : DNHOST=/opt/decnet-lat/sbin/dnhost        LOG=/var/adm/dnhost.log
+# latgwd    : LATGWD=/opt/decnet-lat/sbin/latgwd        LOG=/var/adm/latgwd.log
+# latcached : LATCACHED=/opt/decnet-lat/sbin/latcached  LOG=/var/adm/latcached.log

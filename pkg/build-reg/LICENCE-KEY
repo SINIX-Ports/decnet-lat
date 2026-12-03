@@ -1,0 +1,42 @@
+DECnetLAT - Lizenzschluessel-Experiment
+=======================================
+
+Es gibt DECnetLAT in zwei Verpackungen mit IDENTISCHEN Programmen:
+
+  decnetlat-<v>-i386.pkg       frei, ohne Schluessel - der Normalfall
+  decnetlat-lic-<v>-i386.pkg   Experiment: DECnetREG + DECnetLAT, das sich
+                               nur mit gueltiger Registrierung installiert
+
+Das Experiment zeigt, wie eine Schluesselpruefung unter SVR4 machbar ist,
+ohne die GPL zu verletzen. Es schuetzt NICHTS:
+
+  * Der Pruefcode (dnlkey.sh im Paket) ist offen, wie es die GPL verlangt.
+    Jeder darf ihn aendern oder ausbauen und das Ergebnis weitergeben.
+  * Er ist eine Signaturpruefung (Toy-RSA): im Paket stehen nur der
+    oeffentliche Modul n und e = 65537. Einen Schluessel erzeugen kann nur,
+    wer den privaten Exponenten hat - ihn kann man also nicht einfach aus
+    dem Pruefcode ablesen, anders als bei einer Pruefsumme.
+  * n hat aber nur 120 Bit und ist in Sekunden faktorisierbar. Kein
+    Padding, simpler Hash. Mit 2048 Bit waere der Schluessel ueber 400
+    Zeichen lang - echte Systeme nehmen dann Lizenzdateien.
+
+Schluessel:  DNL203-XXXXXX-XXXXXX-XXXXXX-XXXXXX
+             DNL + Version (2.03), dann die Signatur in Crockford-Base32.
+             Signiert wird "DNL|<Version>|<LIZENZNEHMER>". Aeltere
+             Schluessel DNL<M><m> (z.B. DNL11 = 1.1) bleiben gueltig.
+
+Regel:       Ein Schluessel gilt AB seiner Version: ein 1.1er-Schluessel
+             installiert DECnetLAT 2.03.00, ein 2.04er aber nicht das
+             aeltere 2.03.00. Verglichen wird Major*100+Minor, die Patch-
+             Stelle (2.03.yy) zaehlt nicht. (Steht in dnl_ver_ok - leicht
+             umzudrehen.)
+
+Ablauf:      pkgadd -d <Pfad>/decnetlat-lic-<v>-i386.pkg
+               -> zuerst DECnetREG (fragt Lizenznehmer + Schluessel),
+                  dann DECnetLAT (prueft die Registrierung)
+             dnlkey            zeigt Registrierung und Abdeckung
+             pkgrm DECnetREG   entfernt die Registrierung wieder
+
+Anzeige:     Mit gueltiger Registrierung steht "reg. <Lizenznehmer>" im
+             Ident des LAT-Service (latgwd) und in der Titelzeile von
+             latcview. Funktional aendert sich nichts.

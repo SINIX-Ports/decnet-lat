@@ -1,0 +1,55 @@
+#!/bin/sh
+# request - DECnetREG: Lizenznehmer und Schluessel abfragen und pruefen.
+# (Der Build stellt pkg/build/dnlkey.sh mit dnl_norm/dnl_lic_ok/dnl_check voran.)
+# Ergebnis -> Response-Datei $1 (DN_LIC, DN_KEY).
+# DN_REGFILE (nur zum Testen) ersetzt den Pfad der Registrierungsdatei.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+REGFILE=${DN_REGFILE:-/etc/default/decnetreg}
+HELP_LIC="Name des Lizenznehmers, genau wie beim Schluessel angegeben: 1-40 Zeichen aus A-Z, 0-9, Leerzeichen, Komma, Bindestrich, Punkt. Gross/klein und mehrfache Leerzeichen spielen keine Rolle."
+HELP_KEY="Lizenzschluessel der Form DNL15-XXXXXX-XXXXXX-XXXXXX-XXXXXX. Die zwei Ziffern nach DNL sind die Version, ab der er gilt. Bindestriche/Leerzeichen und Gross/klein sind egal."
+
+DEF_LIC=
+if [ -r $REGFILE ]; then
+	DEF_LIC=`sed -n 's/^LICENSEE="\(.*\)"$/\1/p' $REGFILE | tail -1`
+fi
+
+echo "" >&2
+echo "DECnetREG - Registrierung fuer DECnetLAT (Lizenz-Experiment)" >&2
+echo "(Eingabe leer = default, ? = Hilfe, q = Abbruch)" >&2
+
+while :; do
+	echo "" >&2
+	while :; do
+		if [ -n "$DEF_LIC" ]; then
+			ans=`ckstr -r '.*' -d "$DEF_LIC" -h "$HELP_LIC" -p "Lizenznehmer"` || exit $?
+		else
+			ans=`ckstr -r '.*' -h "$HELP_LIC" -p "Lizenznehmer"` || exit $?
+		fi
+		lic=`dnl_norm "$ans"`
+		dnl_lic_ok "$lic" && break
+		echo "  ungueltig: '$ans' - 1-40 Zeichen aus A-Z 0-9 Leerzeichen , - ." >&2
+	done
+	ans=`ckstr -r '.*' -h "$HELP_KEY" -p "Lizenzschluessel"` || exit $?
+	if dnl_check "$lic" "$ans"; then
+		key=`echo "$ans" | tr '[a-z]' '[A-Z]' | tr -d ' -' |
+		    sed 's/^\(.....\)\(......\)\(......\)\(......\)\(......\)$/\1-\2-\3-\4-\5/'`
+		echo "" >&2
+		echo "  Lizenznehmer : $lic" >&2
+		echo "  Schluessel   : $key   (gilt ab DECnetLAT $DNL_KVER)" >&2
+		ok=`ckyorn -d y -p "Uebernehmen"` || exit $?
+		case "$ok" in
+		[yY]*) break ;;
+		esac
+	else
+		echo "  Schluessel passt nicht zu '$lic' (Tippfehler im Namen oder im Schluessel?)" >&2
+	fi
+	DEF_LIC=$lic
+done
+
+cat > $1 <<EOF
+DN_LIC=$lic
+DN_KEY=$key
+EOF
+exit 0

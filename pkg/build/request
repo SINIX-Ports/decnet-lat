@@ -1,0 +1,142 @@
+#!/bin/sh
+# request - DECnetLAT
+#
+# Fragt vor der Installation DECnet-Adresse, Knotennamen und LAT-Service-
+# Namen ab und prueft die Syntax:
+#   Adresse    area.node, area 1-63, node 1-1023            (DECnet Phase IV)
+#   Knotenname 1-6 Zeichen, nur Buchstaben/Ziffern, mind. ein Buchstabe
+#   Service    1-16 Zeichen aus A-Z 0-9 $ - _ .              (LAT)
+# Vorschlaege kommen aus einer vorhandenen /etc/default/decnet, sonst der
+# Knotenname aus dem Hostnamen und der Service aus dem Knotennamen.
+# Ergebnis -> Response-Datei $1 (DN_NODE, DN_NAME, DN_SVC); postinstall
+# traegt die Werte in /etc/default/decnet ein.
+# DN_CONF (nur zum Testen) ersetzt den Config-Pfad.
+#
+# Nicht-interaktiv:  pkgask -r /tmp/dnresp -d <Pfad>/decnetlat-<v>-i386.pkg
+#                    pkgadd -n -r /tmp/dnresp -d <Pfad>/decnetlat-<v>-i386.pkg
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+CONF=${DN_CONF:-/etc/default/decnet}
+HELP_SVC="LAT-Service-Name, unter dem diese Maschine am LAT erscheint (z.B. fuer SET HOST/LAT): 1-16 Zeichen aus A-Z, 0-9, \$, -, _ und . (Grossschrift). Muss im LAT-Netz eindeutig sein."
+HELP_NODE="DECnet-Phase-IV-Adresse im Format area.node: area 1-63, node 1-1023 (z.B. 23.280). Daraus ergibt sich die Stations-MAC AA-00-04-00-lo-hi mit addr = area*1024 + node."
+HELP_NAME="DECnet-Knotenname: 1-6 Zeichen, nur Buchstaben und Ziffern, mindestens ein Buchstabe (z.B. PCD5T). Wird in Grossschrift gespeichert."
+
+# getconf <key> -> Wert aus vorhandener Config (leer, wenn keine/unlesbar)
+getconf() {
+	[ -r $CONF ] || return 0
+	sed -n "s/^$1=\([^ #]*\).*/\1/p" $CONF | tail -1
+}
+
+# check_node <area.node> -> 0 wenn gueltig; setzt AREA, NODE (normalisiert)
+check_node() {
+	AREA=`expr "X$1" : 'X\([0-9][0-9]*\)\.[0-9][0-9]*$'` || return 1
+	NODE=`expr "X$1" : 'X[0-9][0-9]*\.\([0-9][0-9]*\)$'` || return 1
+	AREA=`expr $AREA + 0`
+	NODE=`expr $NODE + 0`
+	[ $AREA -ge 1 -a $AREA -le 63 ] || return 1
+	[ $NODE -ge 1 -a $NODE -le 1023 ] || return 1
+	return 0
+}
+
+# check_name <name> -> 0 wenn gueltig (1-6 alnum, mind. ein Buchstabe)
+check_name() {
+	l=`expr "X$1" : 'X.*'`
+	l=`expr $l - 1`
+	n=`expr "X$1" : 'X[A-Za-z0-9]*$'`
+	n=`expr $n - 1`
+	[ $l -ge 1 -a $l -le 6 -a $n -eq $l ] || return 1
+	expr "X$1" : 'X.*[A-Za-z]' > /dev/null || return 1
+	return 0
+}
+
+# check_svc <name> -> 0 wenn gueltig (1-16 Zeichen aus A-Z a-z 0-9 $ - _ .)
+check_svc() {
+	l=`expr "X$1" : 'X.*'`
+	l=`expr $l - 1`
+	n=`expr "X$1" : 'X[A-Za-z0-9$_.-]*$'`
+	n=`expr $n - 1`
+	[ $l -ge 1 -a $l -le 16 -a $n -eq $l ] || return 1
+	return 0
+}
+
+DEF_NODE=`getconf node`
+check_node "$DEF_NODE" || DEF_NODE=
+DEF_NAME=`getconf nodename`
+if [ -z "$DEF_NAME" ]; then
+	# Newline (\012) mit behalten: SINIX-cut verweigert Zeilen ohne Newline
+	DEF_NAME=`uname -n | tr '[a-z]' '[A-Z]' | tr -cd '[A-Z][0-9]\012' | cut -c1-6`
+fi
+check_name "$DEF_NAME" || DEF_NAME=
+CONF_SVC=`getconf service`
+check_svc "$CONF_SVC" || CONF_SVC=
+# "SINIX" ist der Vorlagenwert, kein bewusst gewaehlter Name -> Knotenname
+[ "$CONF_SVC" = SINIX ] && CONF_SVC=
+
+echo "" >&2
+echo "DECnetLAT - Konfiguration des DECnet-Knotens" >&2
+echo "(Eingabe leer = default, ? = Hilfe, q = Abbruch)" >&2
+
+while :; do
+	echo "" >&2
+	while :; do
+		if [ -n "$DEF_NODE" ]; then
+			ans=`ckstr -d "$DEF_NODE" -h "$HELP_NODE" \
+			    -p "DECnet-Adresse area.node"` || exit $?
+		else
+			ans=`ckstr -h "$HELP_NODE" \
+			    -p "DECnet-Adresse area.node (z.B. 23.280)"` || exit $?
+		fi
+		check_node "$ans" && break
+		echo "  ungueltig: '$ans' - erwartet area.node, area 1-63, node 1-1023" >&2
+	done
+	DN_NODE=$AREA.$NODE
+
+	while :; do
+		if [ -n "$DEF_NAME" ]; then
+			ans=`ckstr -d "$DEF_NAME" -h "$HELP_NAME" \
+			    -p "Knotenname, max. 6 Zeichen"` || exit $?
+		else
+			ans=`ckstr -h "$HELP_NAME" \
+			    -p "Knotenname, max. 6 Zeichen"` || exit $?
+		fi
+		ans=`echo "$ans" | tr '[a-z]' '[A-Z]'`
+		check_name "$ans" && break
+		echo "  ungueltig: '$ans' - 1-6 Zeichen, nur A-Z/0-9, mind. ein Buchstabe" >&2
+	done
+	DN_NAME=$ans
+
+	# Service: vorhandener Config-Wert, sonst der Knotenname
+	DEF_SVC=${DEF_SVC:-${CONF_SVC:-$DN_NAME}}
+	while :; do
+		ans=`ckstr -d "$DEF_SVC" -h "$HELP_SVC" \
+		    -p "LAT-Service-Name, max. 16 Zeichen"` || exit $?
+		ans=`echo "$ans" | tr '[a-z]' '[A-Z]'`
+		check_svc "$ans" && break
+		echo "  ungueltig: '$ans' - 1-16 Zeichen aus A-Z, 0-9, \$, -, _, ." >&2
+	done
+	DN_SVC=$ans
+
+	ADDR=`expr $AREA \* 1024 + $NODE`
+	LO=`expr $ADDR % 256`
+	HI=`expr $ADDR / 256`
+	MAC=`printf 'AA-00-04-00-%02X-%02X' $LO $HI`
+	echo "" >&2
+	echo "  DECnet-Adresse : $DN_NODE   (Stations-MAC $MAC)" >&2
+	echo "  Knotenname     : $DN_NAME" >&2
+	echo "  LAT-Service    : $DN_SVC" >&2
+	ok=`ckyorn -d y -p "Uebernehmen"` || exit $?
+	case "$ok" in
+	[yY]*) break ;;
+	esac
+	DEF_NODE=$DN_NODE
+	DEF_NAME=$DN_NAME
+	DEF_SVC=$DN_SVC
+done
+
+cat > $1 <<EOF
+DN_NODE=$DN_NODE
+DN_NAME=$DN_NAME
+DN_SVC=$DN_SVC
+EOF
+exit 0

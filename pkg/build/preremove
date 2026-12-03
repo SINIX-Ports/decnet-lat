@@ -1,0 +1,42 @@
+#!/bin/sh
+# preremove - DECnetLAT
+#
+# Stoppt die Dienste und meldet Init-Scripts + rc-Links ab (removef).
+# /etc/default/decnet, /var/decnet (Node-Cache) und /var/decnet/prepkg
+# (gesicherte Alt-Scripts) bleiben erhalten.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+for s in latcached latgwd decnet; do
+	[ -x /etc/init.d/$s ] && /etc/init.d/$s stop
+done
+
+for p in `removef $PKGINST \
+	/etc/rc2.d/S20decnet /etc/rc2.d/S70latgwd /etc/rc2.d/S71latcached \
+	/etc/rc0.d/K68decnet /etc/rc0.d/K67latgwd /etc/rc0.d/K67latcached \
+	/etc/init.d/decnet /etc/init.d/latgwd /etc/init.d/latcached`; do
+	rm -f $p
+done
+removef -f $PKGINST
+
+# PATH-Block aus /etc/profile entfernen (cp erhaelt Rechte/Eigentuemer)
+PROFILE=/etc/profile
+if grep '^# >>> DECnetLAT' $PROFILE > /dev/null 2>&1; then
+	sed '/^# >>> DECnetLAT/,/^# <<< DECnetLAT/d' $PROFILE > $PROFILE.dnl.$$ &&
+	    cp $PROFILE.dnl.$$ $PROFILE
+	rm -f $PROFILE.dnl.$$
+	echo "$PROFILE: PATH-Eintrag fuer DECnetLAT entfernt."
+fi
+
+# DECnet-Mail-Regel aus /etc/mail/mailsurr entfernen
+MAILSURR=/etc/mail/mailsurr
+if grep '^# >>> DECnetLAT' $MAILSURR > /dev/null 2>&1; then
+	sed '/^# >>> DECnetLAT/,/^# <<< DECnetLAT/d' $MAILSURR > $MAILSURR.dnl.$$ &&
+	    cp $MAILSURR.dnl.$$ $MAILSURR
+	rm -f $MAILSURR.dnl.$$
+	echo "$MAILSURR: DECnet-Mail-Regel entfernt."
+fi
+
+echo "DECnet/LAT-Dienste gestoppt und aus dem Boot genommen."
+echo "/etc/default/decnet und /var/decnet bleiben erhalten."
+exit 0

@@ -1,0 +1,33 @@
+#!/bin/sh
+# dnlkey [-q] - Registrierung von DECnetLAT anzeigen und den Schluessel pruefen
+#   -q   still, nur Exit-Code: 0 gueltig, 1 nicht registriert, 2 ungueltig
+# (Der Build stellt pkg/build/dnlkey.sh voran.)
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+REGFILE=${DN_REGFILE:-/etc/default/decnetreg}
+q=0
+[ "$1" = -q ] && q=1
+
+if [ ! -r $REGFILE ]; then
+	[ $q = 1 ] || echo "nicht registriert ($REGFILE fehlt)"
+	exit 1
+fi
+. $REGFILE
+if dnl_check "$LICENSEE" "$KEY"; then
+	if [ $q = 0 ]; then
+		echo "registriert fuer: $LICENSEE  (seit $REGDATE)"
+		echo "Schluessel:       $KEY  (gilt ab DECnetLAT $DNL_KVER)"
+		iv=`pkgparam DECnetLAT VERSION 2>/dev/null`
+		if [ -n "$iv" ]; then
+			if dnl_ver_ok $DNL_KVER $iv; then
+				echo "installiert:      DECnetLAT $iv - vom Schluessel abgedeckt"
+			else
+				echo "installiert:      DECnetLAT $iv - NICHT abgedeckt (Schluessel erst ab $DNL_KVER)"
+			fi
+		fi
+	fi
+	exit 0
+fi
+[ $q = 1 ] || echo "Registrierung UNGUELTIG: Schluessel passt nicht zu '$LICENSEE'"
+exit 2

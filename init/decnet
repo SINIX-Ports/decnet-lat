@@ -1,0 +1,151 @@
+#!/bin/sh
+#
+# S20decnet / /etc/init.d/decnet - DECnet Phase IV endnode (dnhost),
+# gestartet VOR dem IP-Stack (S69inet), damit dnhost die Stations-MAC per
+# DLPI DL_SET_PHYS_ADDR auf die DECnet-Adresse AA-00-04-00-xx-xx setzen kann,
+# solange noch kein IP-Stream an der NIC haengt (kein DL_BUSY). dnhost bleibt
+# resident und haelt den DLPI-Stream -> die MAC bleibt gesetzt; S69inet plumbt
+# die NIC danach auf derselben (DECnet-)MAC. Stop setzt die MAC zurueck.
+#
+# Konfiguration: /etc/default/decnet  (node=, iface=, router=, verbose=, keepmac=)
+#
+# Installation: per Paket (pkgadd DECnetLAT) - legt dieses Script und die
+# Links an. Von Hand (als root):
+#   cp /opt/decnet-lat/etc/decnet.default /etc/default/decnet  # 'node=' eintragen
+#   cp decnet /etc/init.d/decnet ; chmod 755 /etc/init.d/decnet
+#   ln -s /etc/init.d/decnet /etc/rc2.d/S20decnet    # Start VOR S21perf/S69inet (MAC-Set!)
+#   ln -s /etc/init.d/decnet /etc/rc0.d/K68decnet    # Stop VOR K69inet (DEC-Dienste vor IP)
+#
+# WARNUNG: Boot-Order-Eingriff auf die EINZIGE NIC. Erst an der Konsole testen
+# (dlpiprobe setmac bei IP-down -> muss OK liefern). Geht der IP-Start schief,
+# ist die Maschine remote weg -> S-Symlink im Single-User-Modus entfernen.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+DEFAULT=/etc/default/decnet
+
+# Logs/Cache lesbar, egal aus welcher Shell (umask) gestartet wird
+umask 022
+
+# stop_pid <pid> <name>: SIGTERM, bis 10 s auf das Ende warten, nur dann
+# SIGKILL (und nie blind auf eine evtl. schon neu vergebene PID)
+stop_pid() {
+	kill $1 2>/dev/null || return 0
+	n=0
+	while kill -0 $1 2>/dev/null; do
+		n=`expr $n + 1`
+		if [ $n -gt 10 ]; then
+			echo "$2: reagiert nicht auf SIGTERM - SIGKILL" >&2
+			kill -9 $1 2>/dev/null
+			return 0
+		fi
+		sleep 1
+	done
+}
+
+# --- eingebaute Vorgaben; per $DEFAULT ueberschreibbar ---
+node=                             # DECnet area.node (PFLICHT, z.B. 23.280)
+iface=wd0
+router=
+verbose=1
+keepmac=0
+cterm_enable=no                   # SET HOST-Gateway (CTERM, Objekt 42)
+cterm_target=127.0.0.1:23
+cterm_term=vt100
+fal_enable=no                     # Dateizugriff von VAXen (FAL, Objekt 17)
+fal_default=                      # lokales Konto fuer Zugriffe ohne Login
+FALSRV=/opt/decnet-lat/sbin/falsrv
+mail_enable=no                    # VMS-Mail empfangen (MAIL-11, Objekt 27)
+MAILSRV=/opt/decnet-lat/sbin/mailsrv
+nml_enable=no                     # NML-Server (NCP TELL ... SHOW, Objekt 19)
+mop_enable=no                     # MOP: SYSID/Counters/Loopback
+mopload_enable=no                 # MOP Downline Load (Bootserver)
+mopload_dir=/var/decnet/mop
+mopload_formats=mop,aout,elf
+mopload_stations=
+mopload_volunteer=yes
+DNHOST=/opt/decnet-lat/sbin/dnhost
+LOG=/var/adm/dnhost.log
+PIDFILE=/var/tmp/dnhost.pid
+
+[ -f "$DEFAULT" ] && . "$DEFAULT"
+
+case "$1" in
+start)
+	if [ -z "$node" ]; then
+		echo "decnet: keine Adresse gesetzt - in $DEFAULT z.B. node=23.280 eintragen" >&2
+		exit 1
+	fi
+	if [ ! -x "$DNHOST" ]; then
+		echo "decnet: $DNHOST nicht gefunden/ausfuehrbar" >&2
+		exit 1
+	fi
+	if [ ! -c /dev/dlpi/$iface ]; then
+		echo "decnet: /dev/dlpi/$iface fehlt (Treiber nicht oben?)" >&2
+		exit 1
+	fi
+	if [ -f "$PIDFILE" ] && kill -0 `cat "$PIDFILE"` 2>/dev/null; then
+		echo "decnet: laeuft bereits (pid `cat $PIDFILE`)"
+		exit 0
+	fi
+
+	# -v je nach verbose-Stufe
+	vflag=
+	v="$verbose"
+	while [ "0$v" -gt 0 ] 2>/dev/null; do
+		vflag="$vflag -v"
+		v=`expr "$v" - 1`
+	done
+	# optionaler statischer Router
+	rflag=
+	[ -n "$router" ] && rflag="-r $router"
+	# DN_KEEPMAC nur wenn gewuenscht
+	kenv=
+	[ "$keepmac" = 1 ] && kenv="DN_KEEPMAC=1"
+	# CTERM-Host (SET HOST <node> -> telnet-Login), Ziel erst bei Sitzung
+	cflag=
+	[ "$cterm_enable" = yes ] && cflag="-C $cterm_target -T $cterm_term"
+	# FAL-Server (DIR/COPY/TYPE/DELETE PCD5T:: von VMS): falsrv je Sitzung
+	if [ "$fal_enable" = yes ]; then
+		cflag="$cflag -F $FALSRV"
+		[ -n "$fal_default" ] && cflag="$cflag -D $fal_default"
+	fi
+	# MAIL-11-Empfang (MAIL an PCD5T::USER von VMS): mailsrv je Sitzung
+	[ "$mail_enable" = yes ] && cflag="$cflag -M $MAILSRV"
+	# NML-Server (NCP TELL PCD5T SHOW ... von VMS, nur lesend)
+	[ "$nml_enable" = yes ] && cflag="$cflag -L"
+	[ -n "$nodename" ] && cflag="$cflag -N $nodename"
+	# MOP (REQUEST ID/COUNTERS, SYSID-Multicast, Loopback)
+	[ "$mop_enable" = yes ] && cflag="$cflag -O"
+	# MOP Downline Load (Bootserver), Teilfunktionen einzeln schaltbar
+	if [ "$mopload_enable" = yes ]; then
+		cflag="$cflag -P $mopload_dir"
+		[ -n "$mopload_formats" ] && cflag="$cflag -Q $mopload_formats"
+		[ -n "$mopload_stations" ] && cflag="$cflag -X `echo $mopload_stations | tr ' ' ','`"
+		[ "$mopload_volunteer" = no ] && cflag="$cflag -Y"
+	fi
+
+	echo "DECnet-Endnode $node auf $iface starten (vor IP) ..."
+	: > $LOG 2>/dev/null
+	rm -f $PIDFILE
+	# dnhost im VORDERGRUND (KEIN '&'): es setzt die MAC synchron und koppelt
+	# sich DANACH selbst ab (DN_DAEMON -> fork+setsid, schreibt sein Pidfile).
+	# rc kehrt also erst zurueck, wenn die MAC gesetzt ist -> Lade-Reihenfolge
+	# vor S69inet deterministisch garantiert, ohne Race, ohne Polling-Kruecke.
+	DN_DAEMON=1 DN_PIDFILE=$PIDFILE $kenv $DNHOST -i "$iface" -a "$node" $vflag $rflag $cflag >> $LOG 2>&1
+	sleep 5                                    # Sicherheitsmarge, bevor rc zu S69inet weitergeht
+	;;
+stop)
+	if [ -f "$PIDFILE" ]; then
+		PID=`cat "$PIDFILE"`
+		echo "DECnet-Endnode stoppen (pid $PID) ..."
+		stop_pid $PID dnhost
+		rm -f "$PIDFILE"
+	fi
+	;;
+*)
+	echo "usage: $0 {start|stop}" >&2
+	exit 1
+	;;
+esac
+exit 0

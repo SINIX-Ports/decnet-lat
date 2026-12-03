@@ -1,0 +1,8 @@
+PKG=DECnetREG
+NAME=DECnetLAT registration (licence key experiment)
+ARCH=i386
+VERSION=1.0
+CATEGORY=application
+VENDOR=SINIX-Ports
+BASEDIR=/opt
+CLASSES=none

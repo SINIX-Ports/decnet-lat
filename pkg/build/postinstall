@@ -1,0 +1,161 @@
+#!/bin/sh
+# postinstall - DECnetLAT
+#
+# Haengt die drei Dienste in den Boot ein (Init-Scripts + rc-Links, per
+# installf beim Paket registriert), legt /var/decnet an und - NUR wenn noch
+# keine existiert - /etc/default/decnet aus der Vorlage. Vorhandene Init-
+# Scripts, die nicht aus dem Paket stammen, werden einmalig nach
+# /var/decnet/prepkg/ gesichert. Laufende Dienste werden NICHT neu gestartet.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+DL=$BASEDIR/decnet-lat
+SAVE=/var/decnet/prepkg
+
+[ -d /var/decnet ] || mkdir -p /var/decnet
+[ -d /var/decnet/mop ] || { mkdir -p /var/decnet/mop; chmod 755 /var/decnet/mop; }   # MOP-Boot-Images
+chmod 755 /var/decnet
+
+CONF=/etc/default/decnet
+
+# getconf <key> -> aktueller Wert in $CONF
+getconf() {
+	sed -n "s/^$1=\([^ #]*\).*/\1/p" $CONF | tail -1
+}
+# setconf <key> <wert> -> Zeile key= ersetzen bzw. anhaengen (Rest bleibt;
+# cp auf die bestehende Datei erhaelt Eigentuemer und Rechte)
+setconf() {
+	if egrep "^$1=" $CONF > /dev/null 2>&1; then
+		sed "s|^$1=.*|$1=$2|" $CONF > $CONF.new.$$ && cp $CONF.new.$$ $CONF
+		rm -f $CONF.new.$$
+	else
+		echo "$1=$2" >> $CONF
+	fi
+}
+
+# Zentrale Config: nur anlegen, wenn keine da ist; bei pkgrm nicht entfernen.
+NEWCONF=0
+if [ ! -f $CONF ]; then
+	cp $DL/etc/decnet.default $CONF
+	chmod 644 $CONF
+	NEWCONF=1
+	echo "$CONF aus Vorlage angelegt."
+fi
+
+# Adresse/Knotenname/Service aus dem request-Script (DN_NODE, DN_NAME,
+# DN_SVC) eintragen.
+NODECHG=0
+if [ -n "$DN_NODE" ]; then
+	old_node=`getconf node`
+	old_name=`getconf nodename`
+	old_svc=`getconf service`
+	[ -n "$DN_SVC" ] || DN_SVC=$old_svc
+	if [ "$old_node" != "$DN_NODE" -o "$old_name" != "$DN_NAME" \
+	     -o "$old_svc" != "$DN_SVC" ]; then
+		if [ $NEWCONF = 0 ]; then
+			[ -d $SAVE ] || mkdir -p $SAVE
+			bak=$SAVE/default.decnet.`date +%Y%m%d%H%M%S`
+			cp -p $CONF $bak
+			echo "Bisherige $CONF gesichert als $bak"
+			[ -n "$old_node" -a "$old_node" != "$DN_NODE" ] && NODECHG=1
+		fi
+		setconf node $DN_NODE
+		setconf nodename $DN_NAME
+		[ -n "$DN_SVC" ] && setconf service $DN_SVC
+		echo "$CONF: node=$DN_NODE nodename=$DN_NAME service=$DN_SVC eingetragen."
+	else
+		echo "$CONF: node=$DN_NODE nodename=$DN_NAME service=$DN_SVC - unveraendert."
+	fi
+elif [ $NEWCONF = 1 ]; then
+	echo "WARNUNG: keine Adresse abgefragt - in $CONF node= eintragen!"
+fi
+
+for s in decnet latgwd latcached; do
+	if [ -f /etc/init.d/$s ]; then
+		[ -d $SAVE ] || mkdir -p $SAVE
+		[ -f $SAVE/$s ] || cp -p /etc/init.d/$s $SAVE/$s
+	fi
+	# Binary-Pfade auf das tatsaechliche BASEDIR biegen (bei /opt No-op)
+	sed "s|/opt/decnet-lat/|$DL/|g" $DL/init/$s > /etc/init.d/$s
+	chmod 755 /etc/init.d/$s
+	chown root /etc/init.d/$s
+	chgrp sys /etc/init.d/$s
+	installf $PKGINST /etc/init.d/$s f 0755 root sys
+done
+
+# link <rc-Pfad> <init-Script>
+link() {
+	rm -f $1
+	ln -s /etc/init.d/$2 $1
+	installf $PKGINST $1=/etc/init.d/$2 s
+}
+link /etc/rc2.d/S20decnet    decnet
+link /etc/rc2.d/S70latgwd    latgwd
+link /etc/rc2.d/S71latcached latcached
+link /etc/rc0.d/K68decnet    decnet
+link /etc/rc0.d/K67latgwd    latgwd
+link /etc/rc0.d/K67latcached latcached
+
+installf -f $PKGINST
+
+# PATH fuer alle Benutzer: markierter Block am Ende von /etc/profile (sh,
+# ksh, bash als Login-Shell). Nur einmal; Sicherung vor der ersten
+# Aenderung; preremove nimmt genau diesen Block wieder heraus.
+PROFILE=/etc/profile
+if [ -f $PROFILE ]; then
+	if grep '^# >>> DECnetLAT' $PROFILE > /dev/null 2>&1; then
+		echo "$PROFILE: PATH-Eintrag fuer DECnetLAT schon vorhanden."
+	else
+		[ -d $SAVE ] || mkdir -p $SAVE
+		cp -p $PROFILE $SAVE/profile.`date +%Y%m%d%H%M%S`
+		echo '# >>> DECnetLAT (pkgadd) - wird von pkgrm DECnetLAT wieder entfernt' >> $PROFILE
+		echo "PATH=\$PATH:$DL/bin:$DL/sbin" >> $PROFILE
+		echo 'export PATH' >> $PROFILE
+		echo '# <<< DECnetLAT' >> $PROFILE
+		echo "$PROFILE: $DL/bin und $DL/sbin an PATH angehaengt (ab naechstem Login)."
+	fi
+fi
+
+# VMS-Mail: Adressen KNOTEN::BENUTZER per MAIL-11 (dnmail) zustellen - ein
+# markierter Block in /etc/mail/mailsurr, NACH den Deny-Regeln (Shell-
+# Metazeichen) und VOR der ersten Translate-Regel (sonst liefe die Adresse
+# durch die Alias-Uebersetzung und scheiterte als lokaler Benutzer).
+MAILSURR=/etc/mail/mailsurr
+if [ -f $MAILSURR ]; then
+	if grep '^# >>> DECnetLAT' $MAILSURR > /dev/null 2>&1; then
+		echo "$MAILSURR: DECnet-Mail-Regel schon vorhanden."
+	else
+		[ -d $SAVE ] || mkdir -p $SAVE
+		cp -p $MAILSURR $SAVE/mailsurr.`date +%Y%m%d%H%M%S`
+		cat > /tmp/dnl.ms.$$ <<EOF
+# >>> DECnetLAT (pkgadd) - wird von pkgrm DECnetLAT wieder entfernt
+# VMS-Mail: KNOTEN::BENUTZER per DECnet MAIL-11 zustellen (dnmail)
+'.+'	'([A-Za-z0-9\$_]+)::(.+)'	'< $DL/bin/dnmail -f %R \\\\1::\\\\2'
+# <<< DECnetLAT
+EOF
+		awk -v f=/tmp/dnl.ms.$$ '
+			!d && /Translate/ && !/^#/ { while ((getline l < f) > 0) print l; d = 1 }
+			{ print }
+			END { if (!d) while ((getline l < f) > 0) print l }' $MAILSURR > $MAILSURR.dnl.$$ &&
+		    cp $MAILSURR.dnl.$$ $MAILSURR
+		rm -f $MAILSURR.dnl.$$ /tmp/dnl.ms.$$
+		echo "$MAILSURR: Regel fuer KNOTEN::BENUTZER (VMS-Mail) eingetragen."
+	fi
+fi
+
+[ -d $SAVE ] && echo "Alte Init-Scripts gesichert unter $SAVE"
+cat <<EOF
+
+DECnetLAT installiert nach $DL.
+Laufende Dienste wurden NICHT neu gestartet:
+  - latgwd/latcached sofort umstellbar:  /etc/init.d/latgwd stop
+                                         /etc/init.d/latgwd start  (analog latcached)
+  - dnhost NUR per Reboot umstellen: er muss die Stations-MAC vor S69inet
+    setzen; ein Neustart bei laufendem IP faellt auf die Karten-MAC zurueck.
+EOF
+if [ $NODECHG = 1 ]; then
+	echo ""
+	echo "ACHTUNG: DECnet-Adresse geaendert ($old_node -> $DN_NODE)."
+	echo "Die neue Adresse/MAC gilt erst nach dem naechsten Reboot."
+fi
+exit 0

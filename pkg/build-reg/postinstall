@@ -1,0 +1,32 @@
+#!/bin/sh
+# postinstall - DECnetREG: Registrierung nach /etc/default/decnetreg
+# schreiben (per installf registriert, pkgrm DECnetREG entfernt sie wieder).
+# (Der Build stellt pkg/build/dnlkey.sh voran.)
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+REGFILE=/etc/default/decnetreg
+
+if dnl_check "$DN_LIC" "$DN_KEY"; then :; else
+	echo "DECnetREG: Schluessel passt nicht zu '$DN_LIC' - keine Registrierung." >&2
+	exit 1
+fi
+
+umask 022
+cat > $REGFILE <<EOF
+# /etc/default/decnetreg - Registrierung DECnetLAT (Lizenz-Experiment)
+# Geschrieben von DECnetREG. Pruefen: $BASEDIR/decnet-lat/sbin/dnlkey
+LICENSEE="$DN_LIC"
+KEY=$DN_KEY
+REGVER=$DNL_KVER
+REGDATE=`date +%Y-%m-%d`
+EOF
+chmod 644 $REGFILE
+chown root $REGFILE
+chgrp sys $REGFILE
+installf $PKGINST $REGFILE f 0644 root sys
+installf -f $PKGINST
+
+echo "Registriert fuer $DN_LIC - der Schluessel gilt ab DECnetLAT $DNL_KVER."
+echo "Jetzt kann die Lizenz-Variante von DECnetLAT installiert werden."
+exit 0

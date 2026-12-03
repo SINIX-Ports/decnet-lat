@@ -1,0 +1,49 @@
+# Build-Artefakte - werden auf dem Zielsystem mit `make` (nativer SINIX-cc)
+# direkt im Quellbaum erzeugt und gehoeren nicht ins Repo.
+
+# Objektdateien / Archive
+*.o
+*.a
+
+# Binaries (Makefile legt sie im Wurzelverzeichnis ab)
+/dnhost
+/falsrv
+/mailsrv
+/dnmail
+/dnmop
+/faltest
+/dnlogin
+/dnfal
+/dnnodes
+/dndir
+/dntype
+/dncopy
+/dndel
+/dnren
+/latcli
+/latgw
+/latgwd
+/latcached
+/latcview
+/dlpiprobe
+/mcprobe
+
+# fertige SVR4-Pakete (make package)
+*.pkg
+
+# Test-Hilfsbinary
+/test_latcache
+
+# Editor-/Transfer-Reste
+*~
+*.tar
+*.orig
+core.*
+
+# erzeugte Lizenz-Varianten-Scripts (make package-lic)
+pkg/build/gen/
+pkg/build-reg/gen/
+/nmlprobe
+
+# Ausnahme: fertiges Paket ohne Lizenzschluessel liegt im Repo
+!pkg/i386/*.pkg

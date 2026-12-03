@@ -1,0 +1,656 @@
+===========================================================================
+ DECnet Phase IV endnode + LAT terminal client for SINIX / Reliant UNIX
+===========================================================================
+
+Portierung des portablen Cores aus Torsten Buelcks "amiga-decnet"
+(https://github.com/torstenbuelck/amiga-decnet, GPL-2.0-or-later) auf
+SINIX-Z 5.42 (i386) mit einem eigenen DLPI-Backend. Lauffaehig und
+end-to-end bewiesen auf der PCD-5T (wd0 = SMC/WD-80x3, 10 Mbit).
+
+Protokoll-Core (DECnet NSP/Routing/Session, LAT) stammen von Torsten
+Buelck und leiten sich von Christine Caulfields Linux-dnprogs/latd ab.
+Die SINIX-spezifischen Teile (DLPI-Backend, latcli, compat, dlpiprobe,
+Init-Script) sind in diesem Baum neu.
+
+Die Tests gegen echtes VMS liefen mit freundlicher Unterstuetzung von Hans
+auf dessen Rechner EUGENE - vielen Dank! Die Beispiele unten verwenden den
+erfundenen Knoten MYVAX und den Benutzer SMITH.
+
+---------------------------------------------------------------------------
+ INHALT
+---------------------------------------------------------------------------
+core/      DECnet-Core (Torsten): dn.h dn_priv.h nsp.c routing.c mirror.c
+lat/       LAT-Core (Torsten):    lat.h lat.c latmsg.h
+cterm/     CTERM (Torsten):       ctermh.c/h (Host-Seite), cterm.c/h (Client)
+dap/       DAP (Torsten):         dap.c/h (FAL-Client)
+nml/       NML (Torsten):         nml.c/h (NICE-Client, Knotendatenbank)
+sinix/     SINIX-spezifisch:
+             dnenv.h      Core-Env-API (Torsten)
+             dnenv.c      *** DLPI-Backend (NEU) *** - Ersatz fuer src/linux/dnenv.c
+             dnhost.c     Endnode-main (Torsten; hier mit -C fuer CTERM)
+             ctermgw.c/h  *** SET HOST-Gateway: CTERM-Host -> telnet (NEU) ***
+             dnapi.c/h    *** lokale DECnet-API in dnhost (UNIX-Socket, NEU) ***
+             dnipc.h      *** Nachrichtenformat dnhost <-> Clients (NEU) ***
+             dnclient.c/h *** Client-Bibliothek + Knotennamen (NEU) ***
+             dnlogin.c    *** CTERM-Terminal: SINIX -> VAX (NEU) ***
+             dnfal.c      *** DAP: dndir/dntype/dncopy/dndel/dnren (NEU) ***
+             dnnodes.c    *** NML: Knotendatenbank eines Knotens lesen (NEU) ***
+             falgw.c/h    *** FAL-Objekt 17 in dnhost, startet falsrv (NEU) ***
+             falsrv.c     *** DAP/FAL-Server: Login, Benutzerrechte (NEU) ***
+             mailsrv.c    *** MAIL-11-Empfaenger -> /bin/rmail (NEU) ***
+             nmlgw.c      *** NML-Server, Objekt 19, in dnhost (NEU) ***
+             mop.c        *** MOP: SYSID/Counters/Loopback in dnhost (NEU) ***
+             dnmop.c      *** MOP-Werkzeug: id/counters/loop/list/image/loadtest ***
+             mopload.c    *** MOP Downline Load (Bootserver) in dnhost (NEU) ***
+             mopimg.c     *** Boot-Images: MOP/VMS, a.out, ELF32 (NEU) ***
+             dnmail.c     *** MAIL-11-Versand, auch fuer mailsurr (NEU) ***
+             faltest.c    *** Test von falsrv ohne Netz (nicht installiert) ***
+             latcli.c     *** LAT-Client ueber DLPI (NEU) ***
+             latgwd.c     *** LAT->Telnet-Gateway-Daemon (NEU) ***
+             latcached.c  *** LAT-Node-Cache-Daemon (NEU) ***
+             latcache.c/h *** persistenter Node-Cache, gemeinsam genutzt (NEU) ***
+             latcview.c   *** Node-Cache-Betrachter (termcap-Vollbild, NEU) ***
+             compat.c     *** vsnprintf()/snprintf()-Shim (NEU) ***
+             dlpiprobe.c  *** DLPI-Faehigkeits-Probe (NEU) ***
+             mcprobe.c    *** LAT-Multicast-Empfangsprobe (Diagnose, NEU) ***
+init/      decnet          Init-Script dnhost    (als /etc/init.d/decnet)
+           latgwd          Init-Script latgwd    (als /etc/init.d/latgwd)
+           latcached       Init-Script latcached (als /etc/init.d/latcached)
+           decnet.default  zentrale Konfiguration (als /etc/default/decnet)
+pkg/build/ pkginfo, prototype, request, postinstall, preremove (SVR4-Paketbau)
+pkg/build-reg/ DECnetREG + Scripts fuer das Lizenz-Experiment (make package-lic)
+pkg/i386/  fertiges Paket decnetlat-<VERSION>-i386.pkg (ohne Lizenzschluessel)
+Makefile   baut alles (make), SVR4-Paket (make package)
+README     diese Datei
+
+Die Linux-seitigen Tester (dnloop = DECnet-MIRROR-Loop, dntool = DECnet/LAT-
+Toolbox) laufen NICHT auf SINIX (AF_PACKET, kein Kernel-DECnet noetig) und
+liegen auf dem Pi, nicht hier.
+
+---------------------------------------------------------------------------
+ BAUEN
+---------------------------------------------------------------------------
+   make            # nativer cc; baut dnhost, latcli, latgwd, latcached,
+                   #   latcview, dlpiprobe, mcprobe
+   make CC=gcc     # alternativ mit gcc 3.4.6 (/usr/local/bin)
+
+ Compiler des ausgelieferten Pakets: nativer SINIX-cc (SCDE 5.0,
+ /usr/ccs/bin/cc) auf SINIX-Z 5.42 i386 (PCD-5T), ohne Optimierung (CFLAGS
+ leer). Die Binaries tragen nur SCDE-Stempel (acomp/as/optim (SCDE) 5.0),
+ keinen GCC-Stempel. Der gcc-Build ist moeglich, aber nicht der Paket-Build.
+
+Stolpersteine (alle geloest, hier dokumentiert):
+ * Das SINIX-5.42-libc hat KEIN vsnprintf()/snprintf() (C99/SUSv2).
+   routing.c (DECnet) und lat.c brauchen sie -> compat.c shimt beide
+   ueber vsprintf(). (Ein evtl. in bash statisch vorhandenes snprintf
+   ist nicht im libc linkbar.)
+ * NICHT mit -O2 des nativen cc bauen (SCDE-Codegen-Bug) -> ohne -O,
+   oder gcc. (Betrifft generell SINIX-Z; hier baut alles ohne -O sauber.)
+
+---------------------------------------------------------------------------
+ DLPI - das Wichtigste (hart erarbeitet)
+---------------------------------------------------------------------------
+ * Richtiger DLPI-Benutzerknoten: /dev/dlpi/<if>, z.B. /dev/dlpi/wd0
+   (crw-rw-rw-, ohne root oeffenbar). NICHT /dev/wd (roher Knoten,
+   kennt nur ein Teil-Primitiv-Set -> INFO/BIND -> DL_BADPRIM).
+   Konvention steht im Reliant-5.43-Netz-Referenz-Handbuch.
+ * wd0 ist STYLE-1 (ppa implizit per open, KEIN DL_ATTACH), DL_CSMACD,
+   DLPI v2, MTU 1500, min_sdu 46.
+ * DL_INFO_REQ muss als M_PCPROTO (RS_HIPRI) gesendet werden.
+ * Senden: DL_UNITDATA_REQ via putmsg; Payload auf min_sdu=46 padden,
+   sonst putmsg -> ERANGE ("Result too large").
+ * Empfangen: getmsg -> DL_UNITDATA_IND (src/dst in der ctl-Teil-DLSAP,
+   Payload im data-Teil). fd auf O_NONBLOCK, poll+getmsg-Drain.
+ * DL_SET_PHYS_ADDR_REQ (Stations-MAC setzen) verlangt die PPA
+   EXKLUSIV: scheitert mit DL_BUSY (errno 21), sobald ein anderer
+   Stream (IP!) an wd0 haengt - unabhaengig von Bind-Zustand/root.
+   -> siehe DEPLOYMENT.
+ * Mehrere Streams am selben SAP bekommen eingehende Multicasts ALLE
+   (Fan-out), und wd reicht eigene Sendungen intern an die anderen
+   Streams weiter (eigene Announcements muessen also ankommen).
+ * Promiscuous: DL_PROMISC_MULTI -> DL_UNSUPPORTED; DL_PROMISC_PHYS (nur
+   root) liefert rohe Ethernet-Frames OHNE DLPI-Header - aber nie Frames
+   eines SAPs, den ein anderer Stream gebunden hat (0x6003/0x6004 also
+   unsichtbar, solange dnhost/latgwd/latcached laufen).
+ * EMPFANGSDIAGNOSE: mcprobe multi 30 (als User). Fehlen dort selbst die
+   eigenen latgwd-Announcements, ist der Treiberzustand kaputt, nicht das
+   Netz - so auf der PCD-5T erlebt (ENABMULTI meldete OK, kein Frame kam
+   an; Reboot behob es; Verdacht: viele harte Daemon-Neustarts).
+
+---------------------------------------------------------------------------
+ DECnet (dnhost)
+---------------------------------------------------------------------------
+ Endnode mit eingebautem MIRROR-Objekt (NCP LOOP NODE / dnping-Ziel).
+ Setzt die Stations-MAC auf die DECnet-MAC AA-00-04-00-<node-lo>-<node-hi>.
+   Adresse: addr = (area<<10) | node ; MAC = AA:00:04:00:<lo>:<hi>
+   Beispiel 23.280 -> addr=0x5D18 -> MAC AA:00:04:00:18:5D
+ Adressblock dieses Standorts: 23.280 - 23.289 (PCD-5T = 23.280).
+
+ Lauf (Config in /etc/default/decnet):   dnhost -i wd0 -a 23.280 [-v]
+ DN_DAEMON=1 DN_PIDFILE=...  -> setzt MAC synchron, dann fork+setsid
+ (das nutzt das Init-Script, damit die MAC VOR dem IP-Start steht).
+
+ Bewiesen: Von einem Linux-dnprogs/AF_PACKET-Tester (dnloop) aus
+ MIRROR-Loop zu 23.280 -> OK (NSP-Link, 65 Byte echo, sauberer
+ Disconnect). Der Node hoert den designated router.
+
+---------------------------------------------------------------------------
+ SET HOST (CTERM-Host in dnhost)
+---------------------------------------------------------------------------
+ dnhost -C host:port [-T term] meldet zusaetzlich das DECnet-Objekt 42
+ (CTERM) an: ein SET HOST <knoten> von einer VAX landet im SINIX-Login.
+ Jede Sitzung wird an telnet weitergereicht (Default 127.0.0.1:23), wie
+ latgwd es fuer LAT tut - Login und pty macht telnetd.
+ Protokoll: Torstens ctermh.c. Es ist dauernd ein Zeichen-Read offen
+ (jede Taste sofort, ohne lokales Echo); Echo und Zeilenedition macht das
+ SINIX-pty, daher gehen auch Vollbildprogramme. ^C/^Y kommen als Zeichen
+ beim pty an. Die Ausgabe geht UNVERAENDERT durch: kein LF -> CR LF wie in
+ ctermh ueblich (raw_lf) - curses nutzt ein nacktes LF als "Cursor runter",
+ normale Ausgabe wandelt das pty selbst in CR LF (sonst verrutscht z.B.
+ svr4mon an festen Stellen).
+ Ereignisgesteuert in dnhost (dnenv_watch ueberwacht die telnet-Sockets);
+ Gegendruck: telnet wird nur gelesen, solange wenige NSP-Segmente
+ unbestaetigt sind. Beim Logout erst UNBIND an das Terminal, Disconnect
+ erst nach dessen Bestaetigung (max. 5 s).
+ Config in /etc/default/decnet: cterm_enable=yes, cterm_target,
+ cterm_term (Aenderung ab Reboot, dnhost startet nur beim Boot).
+ Log (/var/adm/dnhost.log), CTERM-Protokolldetails zusaetzlich mit
+ verbose=2 in /etc/default/decnet:
+   cterm: session N from 23.209 accepted
+   cterm: session N from 23.209 -> telnet 127.0.0.1:23
+   cterm: session N terminal VT100 80x24, max message 512
+   cterm: session N from 23.209 closed: telnet side ended (logout) after 95s
+
+---------------------------------------------------------------------------
+ dnlogin - SET HOST von SINIX aus (CTERM-Client)
+---------------------------------------------------------------------------
+ dnlogin [-t termtype] [-v] KNOTEN   z.B.  dnlogin MYVAX   (Ende: Ctrl-])
+ KNOTEN: area.node, Adresszahl (area*1024+node), oder ein Name aus
+ $DNNODES bzw. /etc/decnet.nodes ("NAME area.node" je Zeile, siehe dnnodes -o)
+ oder aus dem LAT-Node-Cache
+ (Knoten mit DECnet-MAC AA-00-04-00-lo-hi -> deren Adresse), z.B.
+ MYVAX. Terminaltyp Default VT100; Vollbild auf VMS braucht dort
+ SET TERMINAL/INQUIRE. Terminal-Seite: Torstens cterm.c.
+
+ Lokale DECnet-API: nur dnhost haelt den NSP-Zustand, daher bauen Client-
+ Programme ihre Links ueber dnhost auf - UNIX-Domain-Socket
+ /var/decnet/dnhost.sock (0666, jeder lokale Benutzer darf DECnet nutzen),
+ eine Socket-Verbindung = ein logischer Link (Format: sinix/dnipc.h).
+ Geht schon vor IP (dnhost startet bei S20). dnhost schreibt Ausgaben an
+ Clients nicht-blockierend; wer nicht liest, wird abgehaengt. Grundlage
+ auch fuer spaetere DAP-/NML-Werkzeuge.
+
+---------------------------------------------------------------------------
+ DAP / FAL - Dateien auf anderen DECnet-Knoten (dndir, dntype, dncopy, dndel)
+---------------------------------------------------------------------------
+ Ein Programm (dnfal), Verhalten nach Aufrufname (Links im Paket):
+   dndir  MYVAX::[SMITH]*.*           Verzeichnis (ohne spec: *.*)
+   dntype MYVAX::LOGIN.COM             Datei auf stdout
+   dncopy MYVAX::LOGIN.COM [lokal]     holen (VMS-Version faellt weg)
+   dncopy datei MYVAX::[name]          senden (-a: Textzeilen als Records)
+   dndel  MYVAX::DATEI.TXT;1           loeschen (VMS: Version angeben)
+   dnren  MYVAX::ALT.TXT NEU.TXT       umbenennen
+ Zugang wie bei VMS: MYVAX"user passwort"::spec, oder -u user (Passwort
+ wird dann verdeckt abgefragt, steht nicht in ps). Ohne Angabe nimmt der
+ Server sein Default-DECnet-Konto (gibt es keins: "access not
+ permitted"). Knoten wie bei dnlogin. Protokoll: Torstens dap.c, Links
+ ueber die lokale DECnet-API von dnhost.
+ Getestet gegen EUGENE: dndir, dntype, dncopy
+ holen (376 Byte/11 Records) und senden (-a: 3 Zeilen,
+ per dntype byte-identisch zurueck), dndel ;* (danach "file not found").
+ Hinweis: VMS schreibt je eingehender DECnet-Verbindung eine neue Version
+ von NETSERVER.LOG ins Zielverzeichnis - dort gelegentlich PURGE.
+
+---------------------------------------------------------------------------
+ dnnodes - Knotendatenbank eines anderen Knotens lesen (NML, Objekt 19)
+---------------------------------------------------------------------------
+ dnnodes [-u user] [-P] [-o datei] KNOTEN     wie NCP SHOW/LIST KNOWN NODES
+   -P        permanente statt fluechtige Datenbank
+   -o datei  benannte Knoten zusaetzlich als "NAME area.node" schreiben -
+             das Format von /etc/decnet.nodes, z.B. als root:
+               dnnodes -o /etc/decnet.nodes MYVAX
+             (atomar ueber Temp-Datei; dann kennen dnlogin/dndir/... alle
+             Namen aus dessen Datenbank)
+ Namensaufloesung aller Werkzeuge: area.node / Adresszahl / $DNNODES
+ (private Liste) / /etc/decnet.nodes / LAT-Node-Cache.
+ Getestet gegen EUGENE.
+
+---------------------------------------------------------------------------
+ FAL-Server - VAXen greifen auf SINIX-Dateien zu (DIR/TYPE/COPY PCD5T::)
+---------------------------------------------------------------------------
+ Von VMS aus, z.B.:
+   $ DIR PCD5T"norbert passwort"::            Home-Verzeichnis
+   $ TYPE PCD5T"norbert passwort"::"/etc/motd"
+   $ COPY LOGIN.COM PCD5T"norbert passwort"::
+   $ DIR PCD5T"norbert passwort"::[.SRC]*.C
+   $ DELETE PCD5T"norbert passwort"::ALT.TXT;*
+ dnhost (Option -F, Config fal_enable=yes) startet je Verbindung einen
+ falsrv, prueft Benutzer/Passwort gegen /etc/shadow und nimmt den Link erst
+ dann an (sonst Ablehnung 34 "access not permitted"). falsrv wird danach
+ zu diesem Benutzer (setgid/initgroups/setuid) und arbeitet in dessen Home -
+ jeder Zugriff mit dessen Rechten. VMS schreibt Benutzernamen gross; auch
+ ein unquotiertes (grosses) Passwort wird noch kleingeschrieben probiert.
+ Ohne Login (VMS: Default-DECnet-Konto) nur, wenn fal_default= ein lokales
+ Konto nennt - am besten ein eigenes Gastkonto mit leerem Home.
+ ACHTUNG: DECnet Phase IV uebertraegt Benutzer und Passwort im Klartext.
+
+ Dateinamen: VMS ([DIR.SUB]NAME.EXT;VER absolut, [.SUB] relativ zum Home,
+ Geraet und Version werden ignoriert) oder Unix ("/etc/motd"), Suche ohne
+ Ruecksicht auf Gross/Klein; neue Dateien kleingeschrieben. Verzeichnisse
+ erscheinen als NAME.DIR, Wildcards * % ?, *.* trifft auch Namen ohne Punkt.
+ Versteckte Dateien (.profile) nur mit passendem Muster. Textdateien gehen
+ als Records variabler Laenge mit implizitem CR (eine Zeile je Record),
+ andere als feste 512-Byte-Records (der letzte aufgefuellt). Ein COPY auf
+ eine vorhandene Datei ueberschreibt sie (keine Versionen unter Unix).
+
+ Log (/var/adm/dnhost.log):
+   fal: connect from 1.10 user NORBERT: checking login
+   fal: session 0 from 1.10 accepted as norbert
+   falsrv[pid]: access directory *.*;*
+   fal: session 0 from 1.10 (norbert) closed: remote disconnected after 2s
+ Test ohne Netz: make faltest; ./faltest ./falsrv <eigener-user>
+ (startet falsrv wie dnhost und faehrt Torstens DAP-Client dagegen).
+
+ Gegen VMS getestet (EUGENE):
+   DIR, DIR/SIZE/DATE/OWNER, TYPE, COPY nach PCD5T:: und von PCD5T::,
+   DELETE (VMS oeffnet und schliesst mit "delete on close", FOP-Bit 22) -
+   RENAME, DELETE mit ;* / Version / Wildcard (DELETE/LOG) - alles
+   korrekt. RENAME und ERASE antworten wie VMS-FAL selbst (an EUGENE mit
+   dnren/dndel -v nachgemessen): je NAME ein ACK, dann ACCOMP; vor 2.08.01
+   fehlte das ACK (VMS: BUG_DAP code 0 bzw. 0001A007).
+ Was VMS anders macht als Torstens Client (alles eingebaut): ohne DISPLAY-
+ Feld beim Verzeichnis nur Namen; auf CREATE zuerst ATTRIB, dann die per
+ DISPLAY angeforderten ALLOC/DATE/PROTECT/NAME; CONTROL DISPLAY (16) fragt
+ die Attribute der offenen Datei erneut ab; im Record-Modus (RAC 0-2, 4)
+ wird jedes PUT mit ACK beantwortet; ERASE will die Namen als FILESPEC
+ ohne ACK. Mit verbose=2 protokolliert falsrv jede DAP-Nachricht.
+
+---------------------------------------------------------------------------
+ VMS-Mail (MAIL-11, Objekt 27) - kein SMTP noetig
+---------------------------------------------------------------------------
+ Empfang: dnhost -M (Config mail_enable=yes) startet je Verbindung einen
+ mailsrv. Der prueft jeden Empfaenger gegen die SINIX-Konten (unbekannte
+ werden einzeln abgelehnt, %MAIL-E-NOSUCHUSR) und stellt per /bin/rmail
+ zu (direkt aufgerufen, keine Shell): /var/mail/<user>, lesbar mit
+ mail/mailx, Absender KNOTEN::BENUTZER (Knotenname aus /etc/decnet.nodes
+ oder dem LAT-Node-Cache). Von VMS:  $ MAIL datei PCD5T::NORBERT
+ Versand:  dnmail [-s Betreff] [-u user [-p pw]] MYVAX::SMITH < text
+ oder einfach  mail MYVAX::SMITH  - das Paket traegt dafuer in
+ /etc/mail/mailsurr eine Regel ein (nach den Deny-Regeln, vor der ersten
+ Translate-Regel; pkgrm entfernt sie). Knoten ohne Default-DECnet-Konto
+ fuer MAIL brauchen Zugangsdaten: /etc/decnet.mailaccess mit
+ "KNOTEN benutzer [passwort]" je Zeile - fuer alle lesbar, also nur fuer
+ oeffentliche Gastkonten (z.B. "MYVAX SMITH").
+ Protokoll wie dnprogs (vmsmaild/sendvmsmail); mailsrv antwortet mit
+ dessen Konfigurationsdaten (Protokoll 3.1, Zeilenmodus).
+ Getestet mit EUGENE:
+   VMS -> SINIX: MAIL/SUBJECT="..." LOGIN.COM PCD5T::CLAUDE -> in
+     /var/mail/claude, Absender KNOTEN::BENUTZER, Text zeilengenau
+   SINIX -> VMS: dnmail -u SMITH MYVAX::SMITH und ganz normal
+     mailx -s ... MYVAX::SMITH (mailsurr-Regel + /etc/decnet.mailaccess)
+     -> in VMS MAIL: From PCD5T::CLAUDE, Betreff und Text korrekt
+ Unbekannte Empfaenger werden abgelehnt (per Simulation geprueft).
+
+---------------------------------------------------------------------------
+ Netzwerk-Management: NML-Server (Objekt 19, nur lesend)
+---------------------------------------------------------------------------
+ dnhost -L (Config nml_enable=yes) beantwortet NCP-Anfragen von VMS:
+   NCP> TELL PCD5T SHOW EXECUTOR [STATUS | CHARACTERISTICS]
+   NCP> TELL PCD5T SHOW KNOWN | ACTIVE | ADJACENT NODES
+   NCP> TELL PCD5T SHOW NODE MYVAX      (auch LIST ... = permanente DB)
+   NCP> TELL PCD5T SHOW KNOWN CIRCUITS | LINES [STATUS | CHAR]
+   NCP> TELL PCD5T SHOW KNOWN LINKS | KNOWN OBJECTS   (VMS-spezifisch)
+   NCP> TELL PCD5T SHOW EXECUTOR | NODE x | KNOWN CIRCUITS | KNOWN LINES
+        COUNTERS
+ Executor: Name (nodename), Identifikation "DECnetLAT V<ver> SINIX-Z
+ V5.42", Typ Nonrouting IV, Stations-MAC. Erreichbar sind der designated
+ router, Knoten im On-Ethernet-Cache und Knoten mit aktiven Links (Next
+ Node = Router bzw. der Knoten selbst); Namen aus /etc/decnet.nodes und
+ dem LAT-Node-Cache. Circuit/Line heisst wie die Schnittstelle: wd0 ->
+ WD-0. SET/DEFINE/ZERO werden mit "privilege violation" abgelehnt.
+ Zaehler (ab 2.09.00): Executor und je Gegenknoten (die letzten 32) die
+ NSP-Zaehler 600-640 (User-Bytes/-Messages, Connects, Response-Timeouts,
+ Connect-Ressourcenfehler), Executor dazu 700 (max. aktive Links);
+ Circuit = DECnet-Rahmen (Pakete, Bytes, Bloecke), Line = alle Rahmen
+ durch dnhosts Streams (DECnet + MOP, mit Multicast). Kollisionen und
+ Kartenfehler sieht dnhost nicht - diese Zaehler fehlen bewusst, statt
+ Nullen vorzutaeuschen. Seit dem dnhost-Start, nicht nullbar.
+ Getestet von EUGENE: SHOW EXECUTOR / NODE x / KNOWN CIRCUITS /
+ KNOWN LINES COUNTERS - von NCP korrekt angezeigt.
+ Antwortformate (Parameter-Nummern und -Kodierung) von einem echten
+ VMS-System (EUGENE) abgeschaut.
+ Getestet von EUGENE mit MCR NCP TELL PCD5T ...: alle oben
+ genannten SHOW-Varianten werden von NCP korrekt formatiert angezeigt,
+ SET EXECUTOR STATE OFF -> %NCP-W-PRVVIO.
+
+---------------------------------------------------------------------------
+ MOP (Maintenance Operation Protocol) - mop_enable=yes, dnhost -O
+---------------------------------------------------------------------------
+ Der SINIX-Rechner meldet sich auf dem LAN wie ein DEC-Geraet (eigene DLPI-Streams
+ fuer Ethertype 6002 und 9000 neben DECnet 6003):
+   - REQUEST ID -> SYSTEM ID: Maint.-Version 3.0.0, Funktionen Loop +
+     Data link counters, Hardware-Adresse, Geraet 77 = WD8 "WD8003 Family",
+     Software "SINIX DECnetLAT"; dazu alle 8-12 Minuten ein SYSID an den
+     Console-Multicast AB-00-00-02-00-00
+   - REQUEST COUNTERS -> COUNTERS (Bytes/Frames/Multicast; gezaehlt wird,
+     was durch dnhosts Streams laeuft, nicht die ganze Karte)
+   - Loopback: FORWARD DATA wird weitergeleitet, auch als Loop-Assistant
+     (CF-00-00-00-00-00); von VMS:  NCP> LOOP CIRCUIT x PHYSICAL ADDRESS
+     AA-00-04-00-18-5D
+   Kein Boot/Dump/Console-Carrier.
+ Werkzeug (ohne root, ueber dnhost; es darf nur REQUEST ID, REQUEST
+ COUNTERS und Loopback senden):
+   dnmop id MYVAX             SYSTEM ID anzeigen (Name, Adresse oder MAC)
+   dnmop counters MYVAX       Data-link-Zaehler
+   dnmop loop MYVAX 5         Loopback-Test mit Laufzeit
+   dnmop list [sek]           Inventur: REQUEST ID an den Multicast und
+                              alle bekannten Stationen (decnet.nodes, LAT-
+                              Cache), eine Zeile je Antwort
+ Geraetecodes aus NetBSD mopd (nmadef.h/nma.c).
+
+ MOP Downline Load (Bootserver, ab 2.10.00) - mopload_enable=yes
+   Ein bootendes Geraet fragt per REQUEST PROGRAM an AB-00-00-01-00-00
+   nach seiner Software-ID (z.B. WWENG2 = DECserver 700/900TM/90M).
+   dnhost meldet sich (ASSISTANCE VOLUNTEER) nur, wenn er das Image hat,
+   und laedt es dann blockweise (MEMORY LOAD / REQUEST MEMORY LOAD),
+   zum Schluss PARAMETER LOAD mit Transferadresse, Knotenname, Zeit.
+   Images in mopload_dir (/var/decnet/mop): <SWID>.SYS, ohne Software-ID
+   die MAC (08002b123456.SYS). Formate: VMS/MOP (VAX native, RSX/
+   DECserver, PMAX, Alpha), a.out (NetBSD), ELF32 - einzeln schaltbar
+   (mopload_formats), dazu mopload_stations (MAC-Liste) und
+   mopload_volunteer (no = nur direkte Anfragen, anderer Load-Host
+   bleibt zustaendig). Bis 8 Stationen gleichzeitig, 60 s Timeout;
+   wiederholte Blockanforderungen bekommen exakt denselben Block.
+   dnmop image DATEI      Image pruefen (Format, Adressen, Pruefsumme)
+   dnmop loadtest SWID    spielt ein bootendes Geraet und laedt das Image
+                          vom Server, Pruefsumme zum Vergleich
+   Image-Formate und Protokoll nach NetBSD mopd (Mats O Jansson, BSD).
+   Getestet: WX200 laedt per dnmop loadtest von PCD5T synthetische Images
+   aller Formate (MOP native, RSX, a.out, ELF32) - Pruefsummen identisch
+   mit dnmop image, 70-130 ms; unbekannte Software-ID: keine Antwort.
+   Mit echter DEC-Hardware noch nicht getestet.
+ Getestet: dnmop id/counters gegen EUGENE, dnmop loop gegen
+ EUGENE und WX200 <-> PCD5T in beide Richtungen, dnmop list
+ findet die Stationen im Netz. Von VMS: NCP LOOP NODE
+ PCD5T ok (MIRROR); NCP LOOP CIRCUIT braucht auf VMS OPER-Privileg.
+
+---------------------------------------------------------------------------
+ LAT (latcli)
+---------------------------------------------------------------------------
+ Terminal-Client (Ethertype 0x6004). Oeffnet einen ZWEITEN DLPI-Stream
+ auf wd0 (bind 0x6004 + Multicast 09:00:2B:00:00:0F), liest die
+ Stations-MAC (setzt sie NICHT -> kein DL_BUSY), laeuft neben DECnet+IP.
+
+ Lauf (interaktiv, echtes Terminal):   latcli [-i wd0] [-v] <SERVICE> [port]
+   -v  -> Log nach /tmp/latcli.log (Terminal bleibt sauber)
+   Ctrl-]  beendet lokal.
+
+ Bewiesen: latcli -i wd0 MYVAX  ->  LAT-Circuit + Session zu einer VAX
+ mit OpenVMS bis zum "Username:"-Prompt, vom SINIX-Rechner aus.
+
+---------------------------------------------------------------------------
+ LAT-Gateway (latgwd) - SINIX als LAT-Host OHNE pty/login
+---------------------------------------------------------------------------
+ Bietet selbst einen LAT-Service an und bridged eingehende Sessions auf
+ eine TCP/Telnet-Verbindung (Default 127.0.0.1:23 = lokaler SINIX-Login);
+ telnetd macht Login+Shell, daher kein eigenes pty/login/utmp noetig.
+ Macht client-seitige Telnet-Optionsaushandlung und meldet TERM=vt100
+ (konfigurierbar; SINIX-telnetd kennt kein xterm-256color).
+
+ Lauf:  latgwd [-i wd0] [-s SINIX] [-t 127.0.0.1:23] [-T vt100] [-v]
+ Danach kann jeder LAT-Client (VMS SET HOST/LAT, DECserver, latcli,
+ dntool lat SINIX) den Service oeffnen und landet im SINIX-Login.
+ Mit -t <andere-ip>:23 wird der SINIX-Rechner zum LAT->Telnet-Gateway fuer
+ beliebige Hosts ohne LAT. Bewiesen: dntool lat SINIX vom Pi -> SINIX-
+ Login ueber LAT. (Fuer Dauerbetrieb als Daemon/Init-Script einrichtbar.)
+ Log (/var/adm/latgwd.log): je Session eine Zeile beim Aufbau
+   session N from NODE/PORT -> telnet fd F
+ und eine beim Abbau, mit Grund und Dauer, z.B.
+   session N from NODE/PORT closed: telnet side ended (logout) after 312s
+   session N from NODE/PORT closed: LAT side disconnected (reason R) after 45s
+   session N from NODE/PORT closed: gateway shutdown after 7s
+
+---------------------------------------------------------------------------
+ LAT-Node-Cache (latcached) - schneller Verbindungsaufbau fuer latcli
+---------------------------------------------------------------------------
+ Ohne Cache muss latcli erst auf das Multicast-Announcement des Zielknotens
+ warten (bei VMS/DECservern bis ~1 min), bevor es die MAC kennt und das
+ START-Slot senden kann - DAS ist die gefuehlte Aufbau-Verzoegerung.
+
+ latcached oeffnet einen eigenen 0x6004-Stream (+ Multicast 09:00:2B:00:00:0F),
+ hoert die Announcements ALLER LAT-Knoten passiv mit und schreibt einen
+ persistenten Cache nach /var/decnet/nodecache (Felder ';'-getrennt, damit
+ der ident Leerzeichen tragen darf und ';' nicht mit dem ':' der MAC kollidiert):
+
+   service;node;aa:bb:cc:dd:ee:ff;rating;last_seen;ident
+
+ last_seen ist eine absolute Unix-Zeit; ist der Cache voll (nodecache_max,
+ Default 1024), fliegt der am laengsten nicht mehr gehoerte Eintrag
+ (aeltester last_seen) zuerst raus. latcli laedt die Datei beim Start, findet
+ einen bekannten Service sofort und verbindet OHNE Wartezeit (Fast Path).
+ Fehlt der Service im Cache, hoert latcli noch latcli_wait Sekunden auf ein
+ Live-Announcement und bricht sonst mit einer Meldung ab.
+
+ SVR4-DLPI verteilt eingehende Multicasts an ALLE am SAP gebundenen Streams;
+ der dritte 0x6004-Bind (dnhost=0x6003 zaehlt nicht) neben latgwd/latcli
+ nimmt also niemandem Frames weg - auf der PCD-5T mit zwei Mithoer-Probes
+ parallel verifiziert (beide sahen die identischen Announcements).
+
+ Lauf:  latcached [-i wd0] [-f /var/decnet/nodecache] [-m 1024] [-S 30] [-v]
+ Alle Parameter stehen zentral in /etc/default/decnet (nodecache,
+ nodecache_file, nodecache_max, nodecache_save, latcli_wait).
+
+ Betrachter: latcview [-f cachefile] [-g SPALTENxZEILEN] [-p] [-d] - Vollbild
+ (nach last_seen sortiert, mit Age-Spalte und DEC-Adresse area.node aus der
+ MAC AA:00:04:00:LO:HI; Nicht-DECnet-MACs zeigen "-"). Reverse-Spaltenkopf.
+ Blaettern: Cursor-Tasten ODER W (hoch)/Y (runter)/A (links)/S (rechts).
+ +/- schalten die Anzeigegroesse durch feste Modi (80x24/25/33, 132x24/25) -
+ rein lokal, es wird NICHTS ans Terminal gesendet, was es umschaltet. R liest
+ NUR den Cache neu ein. Q beendet; die Tastenlegende steht in den unteren
+ zwei Zeilen. Werte den
+ Terminaltyp ueber $TERM/termcap aus (tgetent/tgoto, libcurses), Fallback
+ ANSI/vt100. Groessen-Ermittlung in dieser Reihenfolge (EXPLIZIT schlaegt
+ AUTO, da z.B. das 97801 eine stabil-FALSCHE DSR-Groesse meldet):
+   1. -g SPALTENxZEILEN   fest vorgegeben (z.B. latcview -g 132x25)
+   2. $LINES / $COLUMNS   passend zum Terminal-Menue-Modus exportieren
+   3. DSR/u7 (nur -p!)    Cursor nach 33;132, ESC[6n, Antwort ESC[r;cR;
+                          zweimal, nur bei Uebereinstimmung. Default AUS, da
+                          das 97801 danach einen Reset braucht; fuer vt100 &
+                          Co. gefahrlos -> mit -p einschaltbar
+   4. TIOCGWINSZ          pty/telnet/LAT, wo die Groesse ausgehandelt ist
+   5. termcap li/co       Nominalgroesse
+ Deckt die 97801-Modi 80x24(+Status)/80x25/80x33/132x25 ab; am seriellen
+ 97801 am einfachsten per -g oder $LINES/$COLUMNS. Hat das Terminal eine
+ Hardware-Statuszeile (hs) und ist die Hoehe genau terminfo-lines+1 (z.B. 25
+ bei lines#24), bleibt die unterste Zeile (= Statuszeile) frei - sonst wuerde
+ das Cursor-Setzen auf Zeile 25 das 97801 in den Statuszeilen-Modus kippen
+ (erste Zeile scrollt); -g 132x25 verhaelt sich so wie 132x24. R misst neu;
+ die aktive Groesse steht in der Statuszeile. -d zeigt die rohe DSR-Antwort.
+ Reiner Betrachter (kein root, kein Init-Script noetig).
+
+---------------------------------------------------------------------------
+ DEPLOYMENT / BOOT (der entscheidende Trick)
+---------------------------------------------------------------------------
+ DL_SET_PHYS_ADDR geht nur, solange NICHTS sonst wd0 haelt. IP wird
+ erst bei S69inet (slink/strcf) an wd0 gebunden - ABER ein Dienst um
+ S21 (vermutlich S21perf) belegt wd0 frueher. Loesung:
+ dnhost als Init-Script VOR diesem Dienst starten.
+
+   # --- zentrale DEC-Config (dnhost UND latgwd lesen sie) ---
+   cp init/decnet.default /etc/default/decnet        # node, iface, nodename,
+                                                     # service, target, chunk, gap ...
+
+   # --- dnhost (DECnet-Endnode) ---
+   cp init/decnet         /etc/init.d/decnet ; chmod 755 /etc/init.d/decnet
+   ln -s /etc/init.d/decnet /etc/rc2.d/S20decnet      # Start VOR S21perf/S69inet (MAC-Set!)
+   ln -s /etc/init.d/decnet /etc/rc0.d/K68decnet      # Stop VOR K69inet
+
+   # --- latgwd (LAT->Telnet-Gateway), startet nach IP, stoppt vor IP ---
+   # Parameter stehen in /etc/default/decnet (latgw_enable, service, target,
+   # term, chunk, gap); kein eigenes /etc/default/latgwd mehr.
+   cp init/latgwd         /etc/init.d/latgwd ; chmod 755 /etc/init.d/latgwd
+   ln -s /etc/init.d/latgwd /etc/rc2.d/S70latgwd      # Start NACH S69inet
+   ln -s /etc/init.d/latgwd /etc/rc0.d/K67latgwd      # Stop VOR K69inet (braucht IP)
+
+   # --- latcached (LAT-Node-Cache), reiner L2-Mithoerer, IP egal ---
+   # Parameter in /etc/default/decnet (nodecache, nodecache_file,
+   # nodecache_max, nodecache_save, latcli_wait). Legt /var/decnet selbst an.
+   cp init/latcached      /etc/init.d/latcached ; chmod 755 /etc/init.d/latcached
+   ln -s /etc/init.d/latcached /etc/rc2.d/S71latcached # Start nach latgwd
+   ln -s /etc/init.d/latcached /etc/rc0.d/K67latcached # Stop vor K88wd (NIC)
+
+ Shutdown-Reihenfolge der K-Scripts (rc0.d): K67latcached/K67latgwd -> K68decnet ->
+ K69inet (IP) -> ... -> K88wd (NIC-Treiber). Die DEC-Dienste gehen also
+ VOR dem IP-Stopp runter; wd0 (L2) bleibt bis K88wd oben, daher kann
+ dnhost seinen DECnet-Teardown noch senden.
+
+ S20 (nicht S68!) ist entscheidend: bei S20 ist wd0 noch frei, SET_PHYS
+ greift, dnhost haelt den Stream (MAC bleibt), S69inet plumbt IP danach
+ auf derselben DECnet-MAC. Beide Stacks teilen sich die eine MAC
+ (wie bei VMS/Ultrix). Verifiziert: etherstat zeigt aa-00-04-00-18-5d.
+
+ WARNUNG: Boot-Eingriff auf die einzige NIC. Bei Problemen Single-User
+ booten und das S-Symlink entfernen.
+
+---------------------------------------------------------------------------
+ PAKET (pkgadd) - empfohlener Weg statt der Handinstallation oben
+---------------------------------------------------------------------------
+ Fertiges Paket: pkg/i386/decnetlat-<VERSION>-i386.pkg liegt im Repo und
+ laesst sich ohne Lizenzschluessel direkt installieren (nur die aktuelle
+ Version; aeltere stehen in der Git-Historie). Gebaut mit dem nativen
+ SINIX-cc (SCDE 5.0), siehe BAUEN.
+
+ make package   (als normaler User) baut es neu aus pkg/build/ - SVR4-Paket
+ DECnetLAT (relocatable, BASEDIR=/opt) als Datastream, Ziel pkg/i386/.
+
+ Installation als root - Pfad ABSOLUT, sonst haelt SVR4 ihn fuer einen
+ Geraete-Alias:
+   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
+
+ pkgadd fragt dabei (request-Script) DECnet-Adresse, Knotennamen und LAT-
+ Service-Namen ab und prueft die Syntax: area.node mit area 1-63 / node
+ 1-1023, Name 1-6 Zeichen A-Z/0-9 mit mind. einem Buchstaben (DECnet Phase
+ IV), Service 1-16 Zeichen aus A-Z 0-9 $ - _ . (LAT). Vorschlag = Werte aus
+ einer vorhandenen /etc/default/decnet, sonst Name aus dem Hostnamen und
+ Service = Name; vor dem Bestaetigen wird die Stations-MAC angezeigt.
+ Nicht-interaktiv (Antworten vorab in eine Response-Datei):
+   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
+   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
+
+ Layout:  /opt/decnet-lat/bin    dnlogin, dnmail, dnmop, dnfal+dndir/dntype/dncopy/dndel, dnnodes, latcli, latcview
+          /opt/decnet-lat/sbin   dnhost, falsrv, mailsrv, latgwd, latcached, dlpiprobe, mcprobe
+          /opt/decnet-lat/etc    decnet.default           (Config-Vorlage)
+          /opt/decnet-lat/init   Init-Script-Vorlagen
+          /opt/decnet-lat/doc    README, LICENSE
+
+ postinstall:
+   - Init-Scripts nach /etc/init.d (Binary-Pfade auf BASEDIR angepasst) +
+     Links S20decnet/S70latgwd/S71latcached, K68decnet/K67latgwd/K67latcached,
+     alles per installf beim Paket registriert
+   - vorhandene Alt-Scripts einmalig nach /var/decnet/prepkg/ gesichert
+   - /etc/default/decnet aus der Vorlage angelegt, wenn keine existiert;
+     in eine bestehende werden NUR node=, nodename= und service= eingetragen (alte
+     Fassung vorher nach /var/decnet/prepkg/default.decnet.<zeit>). Die
+     Datei bleibt auch bei pkgrm erhalten. Neue Adresse gilt ab Reboot.
+   - haengt an /etc/profile einen markierten Block an, der
+     /opt/decnet-lat/bin und /opt/decnet-lat/sbin an PATH anfuegt (sh, ksh,
+     bash als Login-Shell; csh-Benutzer: selbst in ~/.login); Sicherung
+     vorher nach /var/decnet/prepkg/profile.<zeit>, pkgrm entfernt genau
+     diesen Block wieder
+   - traegt in /etc/mail/mailsurr eine Regel fuer KNOTEN::BENUTZER ein
+     (VMS-Mail per dnmail; Sicherung vorher, pkgrm entfernt sie)
+   - startet KEINE Dienste neu. latgwd/latcached per init.d stop/start
+     umstellbar; dnhost NUR per Reboot (MAC muss vor S69inet gesetzt werden)
+
+ pkgrm DECnetLAT stoppt die Dienste, nimmt Init-Scripts und Links raus;
+ /etc/default/decnet und /var/decnet (Node-Cache) bleiben.
+
+ Versionen: M.xx.yy - xx zaehlt bei einer neuen Teilfunktion hoch (yy
+ wieder 00), yy bei einer reinen Fehlerkorrektur (ab 2.03.00; davor 1.0 bis
+ 2.2 einstellig).
+
+ Update auf eine neue Version: SVR4 laesst weder Ueberinstallieren noch
+ eine zweite Instanz zu (MAXINST=1, gewollt - beide wuerden dieselben
+ Init-Scripts/Links beanspruchen). Also:
+   pkgrm DECnetLAT
+   pkgadd -d <Pfad>/decnetlat-<neu>-i386.pkg     (Abfrage: Return = alt)
+   Reboot  (pkgrm stoppt auch dnhost; die MAC setzt er nur beim Boot)
+
+ Hinweis: latcli liest /etc/default/decnet als normaler User - die Datei
+ sollte also 0644 sein (nicht 0640), sonst gelten latclis Defaults.
+
+---------------------------------------------------------------------------
+ LIZENZSCHLUESSEL-EXPERIMENT (make package-lic)
+---------------------------------------------------------------------------
+ Zweite Verpackung derselben Programme, um eine Schluesselpruefung unter
+ SVR4 zu demonstrieren - GPL-konform und ausdruecklich OHNE Schutzwirkung:
+
+   make package-lic  ->  decnetlat-lic-<v>-i386.pkg mit zwei Paketen:
+     DECnetREG   fragt Lizenznehmer + Schluessel ab, prueft die Signatur,
+                 schreibt /etc/default/decnetreg, bringt sbin/dnlkey mit
+     DECnetLAT   wie das freie Paket, aber das request-Script prueft vorher
+                 die Registrierung (pkg/build/gate.sh) und bricht sonst ab
+
+ Pruefung: Toy-RSA (120 Bit, e=65537) in sh/awk/bc (pkg/build/dnlkey.sh), nur mit
+ dem oeffentlichen Schluessel. Erzeugt werden Schluessel mit
+ tools/dnlkeygen.py; der private Schluessel liegt NICHT im Repo.
+ Format DNL203-XXXXXX-XXXXXX-XXXXXX-XXXXXX (Version 2.03 + Signatur), ein
+ Schluessel gilt AB seiner Version (Major*100+Minor, Patch zaehlt nicht);
+ alte Schluessel DNL<M><m> (z.B. DNL11) bleiben gueltig. Einzelheiten: pkg/build-reg/LICENCE-KEY
+ (installiert als /opt/decnet-lat/doc/LICENCE-KEY).
+
+ Mit gueltiger Registrierung zeigen latgwd (Service-Ident, neue Option
+ -I) und latcview (Titelzeile) "reg. <Lizenznehmer>" - sonst nichts.
+
+---------------------------------------------------------------------------
+ LIZENZ
+---------------------------------------------------------------------------
+ GPL-2.0-or-later (wie amiga-decnet). Core (c) Torsten Buelck; Teile
+ abgeleitet aus dnprogs/latd (c) Christine Caulfield. SINIX-spezifische
+ Dateien (dnenv.c, latcli.c, compat.c, dlpiprobe.c, init/) ebenfalls
+ GPL-2.0-or-later.
+
+---------------------------------------------------------------------------
+ Getestete Hardware / Netzwerkkarten
+---------------------------------------------------------------------------
+ Getestet NUR mit der WD8013EBT (Western Digital/SMC, 16-Bit-ISA, 8390-
+ Chip, 16 KB Karten-RAM) am SINIX-Treiber wd, auf beiden Testrechnern
+ gleich konfiguriert:
+   PCD-5T (SINIX-Z 5.42 i386)  /dev/dlpi/wd0  I/O 300-31F  RAM D8000-DBFFF  IRQ 9
+   WX200  (SINIX-Z 5.42 i386)  /dev/dlpi/wd0  I/O 300-31F  RAM D8000-DBFFF  IRQ 10
+ Was mit wd nachgewiesen ist: DL_SET_PHYS_ADDR auf die DECnet-MAC
+ (ungebunden, vor IP), DL_ENABMULTI fuer die DECnet-/MOP-Multicasts,
+ mehrere gleichzeitig gebundene Streams verschiedener Ethertypes
+ (6001/6002/6003/6004/9000) in einem und in mehreren Prozessen.
+ Bekannte wd-Eigenheit: im Promiscuous-Modus (DL_PROMISC_PHYS) liefert
+ wd SAP-gebundene Rahmen nur an die gebundenen Streams; DL_PROMISC_MULTI
+ = DL_UNSUPPORTED. Einmal beobachtet: wd-Treiberzustand nach vielen
+ kill -9 der Daemons kaputt (kein Empfang mehr), Reboot half.
+
+ ANDERE KARTEN/TREIBER SIND UNGETESTET und muessen geprueft werden,
+ bevor man sich auf sie verlaesst - besonders:
+   - DL_SET_PHYS_ADDR: setzt der Treiber die Stations-MAC (sonst faellt
+     dnhost auf Promiscuous-Empfang zurueck, gesendet wird dann mit der
+     Karten-MAC - fuer DECnet Phase IV falsch!)
+   - DL_ENABMULTI fuer AB-00-00-03/04-00-00 (DECnet), AB-00-00-01/02
+     (MOP), CF-00-00-00-00-00 (Loopback), 09-00-2B-00-00-0F (LAT)
+   - mehrere gebundene Streams parallel (dnhost, latgwd, latcached)
+   - Mindestrahmenlaenge/Padding (dnhost polstert selbst auf 46 Bytes)
+ Werkzeuge dafuer: dlpiprobe (DLPI-Faehigkeiten, MAC setzen), mcprobe
+ (Multicast-Empfang auf eigenem Stream), dnmop id/loop (MOP-Antwort),
+ dnnodes/dnlogin gegen einen VMS-Knoten.
+
+ Eine MAC fuer alles: DECnet Phase IV verlangt die Stations-MAC
+ AA-00-04-00-xx-xx; IP und LAT laufen dann ueber dieselbe MAC (wie bei
+ VMS und Ultrix ueblich). Deshalb startet dnhost vor dem IP-Stack.
+
+---------------------------------------------------------------------------
+ Verweise
+---------------------------------------------------------------------------
+ Ursprung (Amiga-DECnet, portabler Kern):
+   https://github.com/torstenbuelck/amiga-decnet
+ Diskussion "DECnet auf dem Amiga" (Forum Classic Computing):
+   https://forum.classic-computing.de/forum/index.php?thread/41220-decnet-auf-dem-amiga/
+ SNI-Netz-Referenzhandbuch (SINIX), Datei o24947d1.pdf der SNI-Handbuecher
+ Protokoll-Vorlagen: dnprogs (Christine Caulfield; MAIL-11, NML),
+   NetBSD mopd (Mats O Jansson; MOP-Formate, Downline Load).

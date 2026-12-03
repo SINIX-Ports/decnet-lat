@@ -1,0 +1,40 @@
+# prototype - DECnetLAT (SVR4-Paket, relocatable, BASEDIR=/opt)
+# Zielpfade relativ zu BASEDIR; Quellen relativ zum Quellbaum (pkgmk -r).
+# 'i'-Dateien sucht pkgmk dagegen relativ zu diesem Verzeichnis (pkg/build/).
+# Init-Scripts und rc-Links haengt postinstall per installf ein.
+i pkginfo
+i copyright=../../LICENSE
+i request
+i postinstall
+i preremove
+d none decnet-lat 0755 root sys
+d none decnet-lat/bin 0755 root sys
+d none decnet-lat/sbin 0755 root sys
+d none decnet-lat/etc 0755 root sys
+d none decnet-lat/init 0755 root sys
+d none decnet-lat/doc 0755 root sys
+f none decnet-lat/bin/dnlogin=dnlogin 0755 bin bin
+f none decnet-lat/bin/dnmail=dnmail 0755 bin bin
+f none decnet-lat/bin/dnmop=dnmop 0755 bin bin
+f none decnet-lat/bin/dnfal=dnfal 0755 bin bin
+f none decnet-lat/bin/dnnodes=dnnodes 0755 bin bin
+s none decnet-lat/bin/dndir=dnfal
+s none decnet-lat/bin/dntype=dnfal
+s none decnet-lat/bin/dncopy=dnfal
+s none decnet-lat/bin/dndel=dnfal
+s none decnet-lat/bin/dnren=dnfal
+f none decnet-lat/bin/latcli=latcli 0755 bin bin
+f none decnet-lat/bin/latcview=latcview 0755 bin bin
+f none decnet-lat/sbin/dnhost=dnhost 0755 bin bin
+f none decnet-lat/sbin/falsrv=falsrv 0755 bin bin
+f none decnet-lat/sbin/mailsrv=mailsrv 0755 bin bin
+f none decnet-lat/sbin/latgwd=latgwd 0755 bin bin
+f none decnet-lat/sbin/latcached=latcached 0755 bin bin
+f none decnet-lat/sbin/dlpiprobe=dlpiprobe 0755 bin bin
+f none decnet-lat/sbin/mcprobe=mcprobe 0755 bin bin
+f none decnet-lat/etc/decnet.default=init/decnet.default 0644 root sys
+f none decnet-lat/init/decnet=init/decnet 0755 root sys
+f none decnet-lat/init/latgwd=init/latgwd 0755 root sys
+f none decnet-lat/init/latcached=init/latcached 0755 root sys
+f none decnet-lat/doc/README=README 0644 root sys
+f none decnet-lat/doc/LICENSE=LICENSE 0644 root sys

@@ -1,0 +1,12 @@
+# prototype - DECnetREG (Registrierung fuer das DECnetLAT-Lizenz-Experiment)
+# request/postinstall/dnlkey erzeugt "make package-lic" nach gen/ (mit
+# vorangestelltem pkg/build/dnlkey.sh). Zielpfade relativ zu BASEDIR=/opt.
+i pkginfo
+i copyright=../../LICENSE
+i request=gen/request
+i postinstall=gen/postinstall
+d none decnet-lat 0755 root sys
+d none decnet-lat/sbin 0755 root sys
+d none decnet-lat/doc 0755 root sys
+f none decnet-lat/sbin/dnlkey=pkg/build-reg/gen/dnlkey 0755 bin bin
+f none decnet-lat/doc/LICENCE-KEY=pkg/build-reg/LICENCE-KEY 0644 root sys

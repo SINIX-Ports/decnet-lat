@@ -1,0 +1,90 @@
+#!/bin/sh
+#
+# S71latcached / /etc/init.d/latcached - LAT-Node-Cache-Daemon.
+#
+# Hoert passiv die LAT-Service-Announcements aller Knoten mit (eigener
+# 0x6004-DLPI-Stream + Multicast) und pflegt einen persistenten Cache
+# (service/node/MAC/rating/last_seen) unter /var/decnet/nodecache. latcli
+# liest den beim Start, verbindet also OHNE auf ein Announcement zu warten.
+#
+# Braucht KEIN IP (reiner L2-Mithoerer), nur /dev/dlpi/<iface>. SVR4-DLPI
+# verteilt eingehende Multicasts an ALLE am SAP gebundenen Streams, daher
+# laeuft dieser dritte 0x6004-Bind neben dnhost/latgwd/latcli, ohne jemandem
+# Frames wegzunehmen (auf der PCD-5T verifiziert).
+#
+# Konfiguration: /etc/default/decnet (zentrale DEC-Config): nodecache,
+#   nodecache_file, nodecache_max, nodecache_save, iface.
+#
+# Installation: per Paket (pkgadd DECnetLAT). Von Hand (als root):
+#   cp latcached /etc/init.d/latcached ; chmod 755 /etc/init.d/latcached
+#   ln -s /etc/init.d/latcached /etc/rc2.d/S71latcached   # Start (nach latgwd S70DEC)
+#   ln -s /etc/init.d/latcached /etc/rc0.d/K67latcached   # Stop  (vor K88wd / NIC)
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+DEFAULT=/etc/default/decnet
+
+# Logs/Cache lesbar, egal aus welcher Shell (umask) gestartet wird
+umask 022
+
+# stop_pid <pid> <name>: SIGTERM, bis 10 s auf das Ende warten, nur dann
+# SIGKILL (und nie blind auf eine evtl. schon neu vergebene PID)
+stop_pid() {
+	kill $1 2>/dev/null || return 0
+	n=0
+	while kill -0 $1 2>/dev/null; do
+		n=`expr $n + 1`
+		if [ $n -gt 10 ]; then
+			echo "$2: reagiert nicht auf SIGTERM - SIGKILL" >&2
+			kill -9 $1 2>/dev/null
+			return 0
+		fi
+		sleep 1
+	done
+}
+
+nodecache=yes
+iface=wd0
+nodecache_file=/var/decnet/nodecache
+nodecache_max=1024
+nodecache_save=30
+LATCACHED=/opt/decnet-lat/sbin/latcached
+LOG=/var/adm/latcached.log
+PIDFILE=/var/tmp/latcached.pid
+
+[ -f "$DEFAULT" ] && . "$DEFAULT"
+
+case "$1" in
+start)
+	[ "$nodecache" = yes ] || exit 0
+	if [ ! -x "$LATCACHED" ]; then
+		echo "latcached: $LATCACHED nicht gefunden/ausfuehrbar" >&2
+		exit 1
+	fi
+	if [ -f "$PIDFILE" ] && kill -0 `cat "$PIDFILE"` 2>/dev/null; then
+		echo "latcached: laeuft bereits (pid `cat $PIDFILE`)"
+		exit 0
+	fi
+	# Cache-Verzeichnis anlegen; Datei ist 0644 (latcli liest sie als User).
+	dir=`dirname "$nodecache_file"`
+	[ -d "$dir" ] || mkdir -p "$dir"
+	chmod 755 "$dir" 2>/dev/null
+	echo "latcached: LAT-Node-Cache auf $iface -> $nodecache_file (max $nodecache_max) ..."
+	nohup $LATCACHED -i "$iface" -f "$nodecache_file" -m "$nodecache_max" -S "$nodecache_save" \
+	    < /dev/null >> $LOG 2>&1 &
+	echo $! > $PIDFILE
+	;;
+stop)
+	if [ -f "$PIDFILE" ]; then
+		PID=`cat "$PIDFILE"`
+		echo "latcached stoppen (pid $PID) ..."
+		stop_pid $PID latcached
+		rm -f "$PIDFILE"
+	fi
+	;;
+*)
+	echo "usage: $0 {start|stop}" >&2
+	exit 1
+	;;
+esac
+exit 0
