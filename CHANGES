@@ -5,6 +5,10 @@ Versionen ab 2.03.00: M.xx.yy - xx = neue Teilfunktion, yy = Fehlerkorrektur.
 Davor einstellig (1.0 bis 2.2). Alles vor 2.10.01 entstand in einem frueheren
 Repository; diese Liste ist daraus zusammengefasst.
 
+naechste Version
+  * Das Paket zeigt die GPL bei der Installation auch auf Intel an (SINIX-Z
+    gibt die Lizenzdatei des Pakets nicht von selbst aus).
+
 2.10.05  04.12.2026
   * LAT unter Last: beide Seiten beantworteten doppelte Pakete immer wieder
     mit Wiederholungen; die Quittung in einem doppelten Paket wurde nicht

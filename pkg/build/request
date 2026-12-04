@@ -25,6 +25,22 @@ HELP_SVC="LAT-Service-Name, unter dem diese Maschine am LAT erscheint (z.B. fuer
 HELP_NODE="DECnet-Phase-IV-Adresse im Format area.node: area 1-63, node 1-1023 (z.B. 23.280). Daraus ergibt sich die Stations-MAC AA-00-04-00-lo-hi mit addr = area*1024 + node."
 HELP_NAME="DECnet-Knotenname: 1-6 Zeichen, nur Buchstaben und Ziffern, mindestens ein Buchstabe (z.B. PCD5T). Wird in Grossschrift gespeichert."
 
+# Lizenz anzeigen: das pkgadd von Reliant UNIX zeigt die copyright-Datei des
+# Pakets selbst an, das von SINIX-Z nicht. Sie liegt neben diesem Script.
+# DN_UNAME (nur zum Testen) ersetzt die Ausgabe von uname -s.
+case "${DN_UNAME:-`uname -s`}" in
+*-[LMZ])
+	LIC=`dirname $0`/copyright
+	echo "" >&2
+	if [ -r $LIC ]; then
+		cat $LIC >&2
+	else
+		echo "DECnetLAT ist freie Software: GNU General Public License, Version 2" >&2
+		echo "oder (nach Wahl) neuer. OHNE JEDE GEWAEHRLEISTUNG." >&2
+	fi
+	;;
+esac
+
 # getconf <key> -> Wert aus vorhandener Config (leer, wenn keine/unlesbar)
 getconf() {
 	[ -r $CONF ] || return 0
