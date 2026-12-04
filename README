@@ -65,7 +65,7 @@ pkg/i386/  fertiges Paket decnetlat-<VERSION>-i386.pkg (ohne Lizenzschluessel)
 pkg/mips/  fertiges Paket decnetlat-<VERSION>-mips.pkg (Reliant UNIX)
 Makefile   baut alles (make), SVR4-Paket (make package)
 README     diese Datei
-CHANGES    Aenderungen je Version
+CHANGES.md Aenderungen je Version
 
 Die Linux-seitigen Tester (dnloop = DECnet-MIRROR-Loop, dntool = DECnet/LAT-
 Toolbox) laufen NICHT auf SINIX (AF_PACKET, kein Kernel-DECnet noetig) und
