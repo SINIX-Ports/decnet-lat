@@ -659,14 +659,18 @@ Stolpersteine (alle geloest, hier dokumentiert):
  Multi-MAC heisst: DECnet bekommt seine MAC AA-00-04-00-xx-xx ZUSAETZLICH
  zur Karten-MAC, IP bleibt unberuehrt, DECnet laesst sich ohne Reboot
  starten und stoppen. DECnetLAT unterstuetzt das bisher NICHT. Die Angaben
- stammen aus dem Lesen der Treiber und aus Chipwissen, nicht aus Tests:
+ stammen, wo nichts anderes steht, aus dem Lesen der Treiber und aus
+ Chipwissen, nicht aus Tests:
  (1) Ob der SNI-Treiber Karten anderer Hersteller erkennt, ist offen.
- (2) Unter Reliant UNIX setzt die Schicht ullc nach bisheriger Kenntnis
-     immer die Karten-MAC als Absender ein. DECnet Phase IV braucht aber
-     auch beim Senden die DECnet-MAC. Wird noch untersucht.
+ (2) Unter Reliant UNIX setzt die Schicht ullc die aktuelle MAC der Karte als
+     Absender ein (auf pnet1 mit srcprobe geprueft, beide Adressformen).
+     DECnet Phase IV sieht aber auch beim Senden die DECnet-MAC vor.
  (3) Der Treiber lehnt zusaetzliche Stationsadressen ab; der Chip hat einen
      Multi-IA-Modus, der in /etc/conf/pack.d/mac596/space.c aus ist.
  Werkzeug dafuer: make srcprobe (Senden/Empfangen mit zweiter MAC).
+ Ergebnis auf pnet1: eine zusaetzliche Stationsadresse lehnt der Treiber ab;
+ im Promiscuous-Modus kommen Rahmen an fremde MACs vollstaendig an, auch
+ waehrend dnhost auf derselben Karte laeuft.
 
  Ohne Multi-MAC ist eine eigene Karte ohne IP der bequemste Weg (pnet1, unten).
 
