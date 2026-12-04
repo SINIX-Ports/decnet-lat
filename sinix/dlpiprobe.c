@@ -3,9 +3,12 @@
  * Default-Lauf (ARGUMENTLOS): nur ungefaehrlich/additiv:
  *   open /dev/wd, DL_ATTACH ppa 0, DL_INFO, aktuelle MAC lesen,
  *   DL_BIND sap 0x6003 (DECnet), DL_ENABMULTI AB:00:00:03:00:00.
- * Mit Argument "setmac": zusaetzlich DL_SET_PHYS_ADDR auf AA:00:04:00:01:04
- *   testen UND die Original-MAC sofort wieder zuruecksetzen.
+ * Mit Argument "setmac": zusaetzlich DL_SET_PHYS_ADDR auf die DECnet-MAC
+ *   testen UND die Original-MAC sofort wieder zuruecksetzen; "ubset" dasselbe
+ *   vor dem BIND (so macht es dnhost).
  *   (Aendert kurz die MAC der ganzen Karte -> nur bewusst ausfuehren!)
+ * "addr=area.node" waehlt die DECnet-Adresse dafuer (Default 1.1) - keine
+ *   nehmen, die im Netz schon benutzt wird. Anderes Argument = Geraetepfad.
  *
  * C89, baut mit nativem SINIX-cc oder gcc. Nur /dev/wd (crw-rw-rw-), kein root
  * noetig zum Oeffnen; SET_PHYS/ENABMULTI koennen Privileg verlangen (-> EPERM).
@@ -101,8 +104,27 @@ static int set_phys(const unsigned char *mac, int len)
     return (prim_of() == DL_OK_ACK) ? 0 : -1;
 }
 
+/* put the original MAC back; keeps trying, the whole host depends on it */
+static void restore_mac(const unsigned char *mac, int len)
+{
+    unsigned char now[16];
+    int i, nl = 0;
+    for (i = 0; i < 5; i++) {
+        if (len > 0 && set_phys(mac, len) == 0 && phys_curr(now, &nl) == 0 &&
+            nl == len && memcmp(now, mac, len) == 0) {
+            printf("    restored original MAC: "); prmac(now, nl); printf("\n");
+            return;
+        }
+        show_err("RESTORE set_phys");
+        sleep(1);
+    }
+    printf("!!! ORIGINAL MAC NOT RESTORED: "); prmac(mac, len);
+    printf(" - reboot to get it back\n");
+}
+
 int main(int argc, char **argv)
 {
+    static unsigned char dnmac[6] = {0xAA,0x00,0x04,0x00,0x01,0x04}; /* 1.1, or addr= */
     const char *dev = DEV;
     int dosetmac = 0, dotx = 0, dosetub = 0, i;
     unsigned char origmac[16];
@@ -113,6 +135,13 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "setmac") == 0) dosetmac = 1;
         else if (strcmp(argv[i], "tx") == 0) dotx = 1;
         else if (strcmp(argv[i], "ubset") == 0) dosetub = 1;
+        else if (strncmp(argv[i], "addr=", 5) == 0) {
+            int area, node;
+            if (sscanf(argv[i] + 5, "%d.%d", &area, &node) != 2 || area < 1 || area > 63 ||
+                node < 1 || node > 1023) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
+            dnmac[4] = (unsigned char)(node & 0xff);
+            dnmac[5] = (unsigned char)((area << 2) | (node >> 8));
+        }
         else dev = argv[i];
     }
 
@@ -162,15 +191,12 @@ int main(int argc, char **argv)
     /* UNBOUND set_phys test (before any BIND): isolates "bound state" from
        "other streams/IP" as the DL_BUSY cause. */
     if (dosetub) {
-        static unsigned char dnmac[6] = {0xAA,0x00,0x04,0x00,0x18,0x5D}; /* 23.280 */
         printf("--- UNBOUND SET_PHYS_ADDR (vor BIND) ---\n");
         if (set_phys(dnmac, 6) == 0) {
             unsigned char now[16]; int nl = 0;
-            printf("*** SET_PHYS_ADDR (unbound) AA:00:04:00:18:5D -> OK!\n");
+            printf("*** SET_PHYS_ADDR (unbound) "); prmac(dnmac, 6); printf(" -> OK!\n");
             if (phys_curr(now, &nl) == 0) { printf("    read back: "); prmac(now, nl); printf("\n"); }
-            if (origlen > 0 && set_phys(origmac, origlen) == 0) {
-                printf("    restored: "); prmac(origmac, origlen); printf("\n");
-            }
+            restore_mac(origmac, origlen);
         } else {
             show_err("*** SET_PHYS_ADDR (unbound)");
         }
@@ -238,16 +264,12 @@ int main(int argc, char **argv)
 
     /* THE CRUX (only with 'setmac'): set DECnet MAC, confirm, restore */
     if (dosetmac) {
-        static unsigned char dnmac[6] = {0xAA,0x00,0x04,0x00,0x01,0x04}; /* node 1.1 */
         printf("--- setmac: testing DL_SET_PHYS_ADDR (will restore) ---\n");
         if (set_phys(dnmac, 6) == 0) {
             unsigned char now[16]; int nl = 0;
-            printf("*** SET_PHYS_ADDR AA:00:04:00:01:04 -> OK (DECnet MAC settable!)\n");
+            printf("*** SET_PHYS_ADDR "); prmac(dnmac, 6); printf(" -> OK (DECnet MAC settable!)\n");
             if (phys_curr(now, &nl) == 0) { printf("    read back: "); prmac(now, nl); printf("\n"); }
-            if (origlen > 0) {
-                if (set_phys(origmac, origlen) == 0) { printf("    restored original MAC: "); prmac(origmac, origlen); printf("\n"); }
-                else show_err("RESTORE set_phys");
-            }
+            restore_mac(origmac, origlen);
         } else {
             show_err("*** SET_PHYS_ADDR");
             printf("    (DL_NOTSUPPORTED -> Treiber kann MAC nicht setzen; EPERM -> nur Privileg noetig)\n");

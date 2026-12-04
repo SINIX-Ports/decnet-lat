@@ -508,7 +508,10 @@ int nmlgw_init(const char *nodename, const char *ifname, int verbose)
 	}
 	*p = 0;
 
-	if (uname(&u) >= 0)
+	/* AI-32: "ReliantUNIX-N" is too long, "Reliant" just fits */
+	if (uname(&u) >= 0 && !strncmp(u.sysname, "Reliant", 7))
+		sprintf(g_ident, "DECnetLAT V%.10s Reliant V%.6s", DNL_VERSION, u.release);
+	else if (uname(&u) >= 0)
 		sprintf(g_ident, "DECnetLAT V%.10s %.10s V%.6s", DNL_VERSION, u.sysname, u.release);
 	else
 		sprintf(g_ident, "DECnetLAT V%.10s", DNL_VERSION);

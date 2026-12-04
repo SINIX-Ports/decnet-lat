@@ -11,7 +11,8 @@
 node=
 
 # Netzwerk-Schnittstelle (DLPI-Knoten /dev/dlpi/<iface>). Gilt fuer dnhost
-# UND fuer das LAT-Gateway (gleiche NIC).
+# UND fuer LAT (Gateway, Node-Cache, latcli). Wird bei pkgadd abgefragt. Eine
+# eigene Karte ohne IP ist ideal, z.B. pnet1 auf einer RM200.
 iface=wd0
 
 # Statischer designated router area.node, der benutzt wird, solange kein
@@ -82,7 +83,7 @@ nml_enable=yes
 # ---------- MOP (Maintenance Operation Protocol, in dnhost) ----------
 
 # MOP einschalten? yes/no. Der SINIX-Rechner meldet sich dann wie ein DEC-Geraet:
-# beantwortet REQUEST ID (SYSTEM ID: WD8003, "SINIX DECnetLAT") und REQUEST
+# beantwortet REQUEST ID (SYSTEM ID: Kartentyp, "SINIX DECnetLAT") und REQUEST
 # COUNTERS, schickt alle 8-12 Minuten ein SYSID an AB-00-00-02-00-00 und
 # leitet Loopback-Rahmen weiter (NCP LOOP CIRCUIT ... PHYSICAL ADDRESS
 # AA-00-04-00-..). Kein Boot/Dump/Console. Werkzeug: dnmop. Ab Reboot.

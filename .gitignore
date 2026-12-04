@@ -47,3 +47,4 @@ pkg/build-reg/gen/
 
 # Ausnahme: fertiges Paket ohne Lizenzschluessel liegt im Repo
 !pkg/i386/*.pkg
+!pkg/mips/*.pkg

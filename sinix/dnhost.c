@@ -97,7 +97,7 @@ int main(int argc, char **argv)
 		mailgw_init(mailsrv, verbose);
 	if (nml)
 		nmlgw_init(nodename, ifname, verbose);
-	if (mop && mop_init(verbose))
+	if (mop && mop_init(ifname, verbose))
 		mop = 0;
 	if (mop && ldir && mopload_init(ldir, lfmt, lsta, volunteer, nodename, verbose))
 		ldir = NULL;

@@ -6,7 +6,7 @@
 #ifndef MOP_H
 #define MOP_H
 
-int  mop_init(int verbose);             /* after dnenv_open; 0 = ok */
+int  mop_init(const char *ifname, int verbose);  /* after dnenv_open; 0 = ok */
 void mop_poll(void);                    /* once per loop round (SYSID timer) */
 /* a frame from a local client (dnmop): only REQUEST ID, REQUEST COUNTERS
    and loopback; -1 = refused */

@@ -1,14 +1,16 @@
 #!/bin/sh
 # request - DECnetLAT
 #
-# Fragt vor der Installation DECnet-Adresse, Knotennamen und LAT-Service-
-# Namen ab und prueft die Syntax:
+# Fragt vor der Installation Netzwerk-Schnittstelle, DECnet-Adresse,
+# Knotennamen und LAT-Service-Namen ab und prueft die Eingaben:
+#   Schnittst. vorhandener DLPI-Knoten /dev/dlpi/<name>
 #   Adresse    area.node, area 1-63, node 1-1023            (DECnet Phase IV)
 #   Knotenname 1-6 Zeichen, nur Buchstaben/Ziffern, mind. ein Buchstabe
 #   Service    1-16 Zeichen aus A-Z 0-9 $ - _ .              (LAT)
 # Vorschlaege kommen aus einer vorhandenen /etc/default/decnet, sonst der
 # Knotenname aus dem Hostnamen und der Service aus dem Knotennamen.
-# Ergebnis -> Response-Datei $1 (DN_NODE, DN_NAME, DN_SVC); postinstall
+# Schnittstelle: Wert aus der Config, sonst die erste ohne IP, sonst die erste.
+# Ergebnis -> Response-Datei $1 (DN_IFACE, DN_NODE, DN_NAME, DN_SVC); postinstall
 # traegt die Werte in /etc/default/decnet ein.
 # DN_CONF (nur zum Testen) ersetzt den Config-Pfad.
 #
@@ -18,6 +20,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 CONF=${DN_CONF:-/etc/default/decnet}
+HELP_IF="Netzwerk-Schnittstelle fuer DECnet und LAT (DLPI-Knoten /dev/dlpi/<name>, z.B. wd0 oder pnet1). dnhost setzt ihre MAC auf die DECnet-Adresse. Gibt es eine Karte ohne IP, ist sie die beste Wahl; sonst teilen sich IP und DECnet die Karte und ihre MAC."
 HELP_SVC="LAT-Service-Name, unter dem diese Maschine am LAT erscheint (z.B. fuer SET HOST/LAT): 1-16 Zeichen aus A-Z, 0-9, \$, -, _ und . (Grossschrift). Muss im LAT-Netz eindeutig sein."
 HELP_NODE="DECnet-Phase-IV-Adresse im Format area.node: area 1-63, node 1-1023 (z.B. 23.280). Daraus ergibt sich die Stations-MAC AA-00-04-00-lo-hi mit addr = area*1024 + node."
 HELP_NAME="DECnet-Knotenname: 1-6 Zeichen, nur Buchstaben und Ziffern, mindestens ein Buchstabe (z.B. PCD5T). Wird in Grossschrift gespeichert."
@@ -60,6 +63,38 @@ check_svc() {
 	return 0
 }
 
+# traegt_ip <if> -> 0, wenn netstat eine IP-Adresse zeigt (nicht "none")
+traegt_ip() {
+	netstat -in 2>/dev/null | grep "^$1 " | awk '{ print $4 }' | grep '^[0-9]' > /dev/null
+}
+# Schnittstellen: DLPI-Knoten mit Nummer am Ende (ullc u.ae. fallen weg)
+IFS_ALL=
+IFS_FREE=
+# Nur der Name zaehlt: unter Reliant UNIX darf nur root die Knoten ansehen.
+for d in /dev/dlpi/*[0-9]; do
+	[ "$d" = '/dev/dlpi/*[0-9]' ] && continue
+	n=`basename $d`
+	IFS_ALL="$IFS_ALL $n"
+	traegt_ip $n || IFS_FREE="$IFS_FREE $n"
+done
+
+# check_if <name> -> 0, wenn es den DLPI-Knoten gibt
+check_if() {
+	for i in $IFS_ALL; do
+		[ "$i" = "$1" ] && return 0
+	done
+	return 1
+}
+first() { echo $1; }
+
+DEF_IF=`getconf iface`
+check_if "$DEF_IF" || DEF_IF=`first $IFS_FREE $IFS_ALL`
+if [ -z "$DEF_IF" ]; then
+	echo "" >&2
+	echo "DECnetLAT: keine Netzwerk-Schnittstelle unter /dev/dlpi gefunden." >&2
+	exit 3
+fi
+
 DEF_NODE=`getconf node`
 check_node "$DEF_NODE" || DEF_NODE=
 DEF_NAME=`getconf nodename`
@@ -79,6 +114,15 @@ echo "(Eingabe leer = default, ? = Hilfe, q = Abbruch)" >&2
 
 while :; do
 	echo "" >&2
+	echo "Schnittstellen:$IFS_ALL   (ohne IP:${IFS_FREE:- keine})" >&2
+	while :; do
+		ans=`ckstr -d "$DEF_IF" -h "$HELP_IF" \
+		    -p "Netzwerk-Schnittstelle"` || exit $?
+		check_if "$ans" && break
+		echo "  ungueltig: '$ans' - /dev/dlpi/$ans gibt es nicht" >&2
+	done
+	DN_IFACE=$ans
+
 	while :; do
 		if [ -n "$DEF_NODE" ]; then
 			ans=`ckstr -d "$DEF_NODE" -h "$HELP_NODE" \
@@ -122,6 +166,7 @@ while :; do
 	HI=`expr $ADDR / 256`
 	MAC=`printf 'AA-00-04-00-%02X-%02X' $LO $HI`
 	echo "" >&2
+	echo "  Schnittstelle  : $DN_IFACE" >&2
 	echo "  DECnet-Adresse : $DN_NODE   (Stations-MAC $MAC)" >&2
 	echo "  Knotenname     : $DN_NAME" >&2
 	echo "  LAT-Service    : $DN_SVC" >&2
@@ -129,12 +174,14 @@ while :; do
 	case "$ok" in
 	[yY]*) break ;;
 	esac
+	DEF_IF=$DN_IFACE
 	DEF_NODE=$DN_NODE
 	DEF_NAME=$DN_NAME
 	DEF_SVC=$DN_SVC
 done
 
 cat > $1 <<EOF
+DN_IFACE=$DN_IFACE
 DN_NODE=$DN_NODE
 DN_NAME=$DN_NAME
 DN_SVC=$DN_SVC

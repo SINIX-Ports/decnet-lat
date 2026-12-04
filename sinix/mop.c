@@ -13,8 +13,8 @@
  * send only REQUEST ID, REQUEST COUNTERS and loopback frames (mop_client_send).
  *
  * Formats per the MOP functional specification V3 and NetBSD mopd
- * (common/mopdef.h, nmadef.h); device code 77 = WD8 "WD8003 Family", the
- * wd driver's card.
+ * (common/mopdef.h, nmadef.h); device code by driver: wd = 77 "WD8003 Family",
+ * pnet = 43 DEPCA (LANCE as well), any other card sends none.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -37,6 +37,7 @@
 #define LOOP_REPLY   1
 #define LOOP_FORWARD 2
 
+#define DEV_DEPCA 43                    /* LANCE PC adapter: nearest for pnet */
 #define DEV_WD8   77
 #define SYSID_MIN 480                   /* seconds, 8 .. 12 minutes */
 #define SYSID_RND 240
@@ -63,6 +64,8 @@ static unsigned info(unsigned char *p, unsigned type, const unsigned char *v, un
 	return 3 + n;
 }
 
+static int g_dev;                       /* device code, 0 = unknown card */
+
 static void send_sysid(const unsigned char *dst, unsigned receipt)
 {
 	static const char sw[] = "SINIX DECnetLAT";
@@ -78,8 +81,10 @@ static void send_sysid(const unsigned char *dst, unsigned receipt)
 	n += info(m + n, 2, v, 2);
 	dnenv_mac(mac);
 	n += info(m + n, 7, mac, 6);            /* hardware address */
-	v[0] = DEV_WD8;
-	n += info(m + n, 100, v, 1);            /* communication device */
+	if (g_dev) {
+		v[0] = (unsigned char)g_dev;
+		n += info(m + n, 100, v, 1);    /* communication device */
+	}
 	v[0] = (unsigned char)(sizeof sw - 1);
 	memcpy(v + 1, sw, sizeof sw - 1);
 	n += info(m + n, 200, v, sizeof sw);    /* software id */
@@ -217,8 +222,12 @@ int mop_client_send(unsigned type, const unsigned char *dst, const unsigned char
 	return 0;
 }
 
-int mop_init(int verbose)
+int mop_init(const char *ifname, int verbose)
 {
+	const char *b = ifname ? ifname : "wd0", *s;
+
+	if ((s = strrchr(b, '/')) != 0) b = s + 1;
+	g_dev = !strncmp(b, "wd", 2) ? DEV_WD8 : !strncmp(b, "pnet", 4) ? DEV_DEPCA : 0;
 	g_verbose = verbose;
 	if (dnenv_bind_extra(0x6002, rc_mcast, rc_input) < 0) {
 		fprintf(stderr, "mop: cannot bind ethertype 6002\n");
@@ -231,7 +240,7 @@ int mop_init(int verbose)
 	g_up = 1;
 	srand((unsigned)(time((time_t *)0) ^ getpid()));
 	next_sysid = time((time_t *)0) + 5;
-	fprintf(stderr, "mop: remote console id/counters (6002) and loopback (9000), device WD8\n");
+	fprintf(stderr, "mop: remote console id/counters (6002) and loopback (9000), device %d\n", g_dev);
 	return 0;
 }
 

@@ -92,23 +92,29 @@ mcprobe: sinix/mcprobe.c
 # Laeuft als normaler User; installieren dann als root - Pfad ABSOLUT
 # angeben, sonst haelt SVR4 ihn fuer einen Geraete-Alias:
 #   pkgadd -d <Pfad>/pkg/i386/decnetlat-$(VERSION)-i386.pkg
+# Auf MIPS (Reliant UNIX):  make CC=gcc package
 # VERSION muss zu pkg/build/pkginfo passen. Schema M.xx.yy: xx = neue Teil-
 # funktion (yy dann 00), yy = Fehlerkorrektur.
 PKG     = DECnetLAT
-VERSION = 2.10.00
+VERSION = 2.10.01
 SPOOL   = /tmp/pkgspool
 LICSPOOL = /tmp/pkgspool-lic
 
-# Das fertige Paket (ohne Lizenzschluessel) landet in pkg/i386/ und wird
+# Das fertige Paket (ohne Lizenzschluessel) landet in pkg/<PLAT>/ und wird
 # mit ins Repo eingecheckt; dort liegt immer nur die aktuelle Version.
-PKGOUT  = pkg/i386
+# ARCH = Architektur im Paket (pkgadd prueft sie), PLAT = Verzeichnis und
+# Dateiname. Leer = automatisch aus uname -s: SINIX-N/-P/-Y -> R3000/mips,
+# SINIX-L/-M/-Z -> i386/i386 (pkg/build/platform.sh).
+PLAT    =
+ARCH    =
+SETPLAT = a=`sh pkg/build/platform.sh arch $(ARCH)` && p=`sh pkg/build/platform.sh plat $(PLAT)`
 
 package: all
-	rm -rf $(SPOOL)/$(PKG) $(PKGOUT)/decnetlat-*-i386.pkg
+	$(SETPLAT) && rm -rf $(SPOOL)/$(PKG) pkg/$$p/decnetlat-*-$$p.pkg
 	[ -d $(SPOOL) ] || mkdir -p $(SPOOL)
-	[ -d $(PKGOUT) ] || mkdir -p $(PKGOUT)
-	pkgmk -o -r `pwd` -d $(SPOOL) -f pkg/build/prototype
-	pkgtrans -s $(SPOOL) `pwd`/$(PKGOUT)/decnetlat-$(VERSION)-i386.pkg $(PKG)
+	$(SETPLAT) && { [ -d pkg/$$p ] || mkdir -p pkg/$$p; } && \
+	    pkgmk -o -a $$a -r `pwd` -d $(SPOOL) -f pkg/build/prototype && \
+	    pkgtrans -s $(SPOOL) `pwd`/pkg/$$p/decnetlat-$(VERSION)-$$p.pkg $(PKG)
 
 # Lizenz-Experiment: ein Datastream mit DECnetREG (Registrierung) und einer
 # DECnetLAT-Variante, die nur mit gueltiger Registrierung installiert.
@@ -116,7 +122,7 @@ package: all
 # DECnetLAT das Gate pkg/build/gate.sh) vorangestellt, erzeugt nach */gen/.
 # Die prototype der Variante entsteht aus pkg/build/prototype (eine Dateiliste).
 package-lic: all
-	rm -rf pkg/build/gen pkg/build-reg/gen $(LICSPOOL)/DECnetLAT $(LICSPOOL)/DECnetREG decnetlat-lic-$(VERSION)-i386.pkg
+	rm -rf pkg/build/gen pkg/build-reg/gen $(LICSPOOL)/DECnetLAT $(LICSPOOL)/DECnetREG decnetlat-lic-$(VERSION)-*.pkg
 	mkdir pkg/build/gen pkg/build-reg/gen
 	sed 's/^NAME=.*/&, licence key experiment/' pkg/build/pkginfo > pkg/build/gen/pkginfo.lic
 	( echo '#!/bin/sh'; cat pkg/build/dnlkey.sh; sed 's/@VERSION@/$(VERSION)/' pkg/build/gate.sh; sed '1d' pkg/build/request ) > pkg/build/gen/request.lic
@@ -130,9 +136,10 @@ package-lic: all
 	( echo '#!/bin/sh'; cat pkg/build/dnlkey.sh; sed '1d' pkg/build-reg/postinstall ) > pkg/build-reg/gen/postinstall
 	( echo '#!/bin/sh'; cat pkg/build/dnlkey.sh; sed '1d' pkg/build-reg/dnlkey ) > pkg/build-reg/gen/dnlkey
 	[ -d $(LICSPOOL) ] || mkdir -p $(LICSPOOL)
-	pkgmk -o -r `pwd` -d $(LICSPOOL) -f pkg/build-reg/prototype
-	pkgmk -o -r `pwd` -d $(LICSPOOL) -f pkg/build/gen/prototype.lic
-	pkgtrans -s $(LICSPOOL) `pwd`/decnetlat-lic-$(VERSION)-i386.pkg DECnetREG DECnetLAT
+	$(SETPLAT) && \
+	    pkgmk -o -a $$a -r `pwd` -d $(LICSPOOL) -f pkg/build-reg/prototype && \
+	    pkgmk -o -a $$a -r `pwd` -d $(LICSPOOL) -f pkg/build/gen/prototype.lic && \
+	    pkgtrans -s $(LICSPOOL) `pwd`/decnetlat-lic-$(VERSION)-$$p.pkg DECnetREG DECnetLAT
 
 clean:
 	rm -f dnhost falsrv faltest nmlprobe mailsrv dnmail dnmop dnlogin dnfal dnnodes dndir dntype dncopy dndel dnren latcli latgwd latcached latcview dlpiprobe mcprobe *.o *.pkg

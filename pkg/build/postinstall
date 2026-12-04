@@ -42,16 +42,18 @@ if [ ! -f $CONF ]; then
 	echo "$CONF aus Vorlage angelegt."
 fi
 
-# Adresse/Knotenname/Service aus dem request-Script (DN_NODE, DN_NAME,
-# DN_SVC) eintragen.
+# Schnittstelle/Adresse/Knotenname/Service aus dem request-Script (DN_IFACE,
+# DN_NODE, DN_NAME, DN_SVC) eintragen.
 NODECHG=0
 if [ -n "$DN_NODE" ]; then
 	old_node=`getconf node`
 	old_name=`getconf nodename`
 	old_svc=`getconf service`
+	old_if=`getconf iface`
 	[ -n "$DN_SVC" ] || DN_SVC=$old_svc
+	[ -n "$DN_IFACE" ] || DN_IFACE=$old_if
 	if [ "$old_node" != "$DN_NODE" -o "$old_name" != "$DN_NAME" \
-	     -o "$old_svc" != "$DN_SVC" ]; then
+	     -o "$old_svc" != "$DN_SVC" -o "$old_if" != "$DN_IFACE" ]; then
 		if [ $NEWCONF = 0 ]; then
 			[ -d $SAVE ] || mkdir -p $SAVE
 			bak=$SAVE/default.decnet.`date +%Y%m%d%H%M%S`
@@ -62,9 +64,10 @@ if [ -n "$DN_NODE" ]; then
 		setconf node $DN_NODE
 		setconf nodename $DN_NAME
 		[ -n "$DN_SVC" ] && setconf service $DN_SVC
-		echo "$CONF: node=$DN_NODE nodename=$DN_NAME service=$DN_SVC eingetragen."
+		[ -n "$DN_IFACE" ] && setconf iface $DN_IFACE
+		echo "$CONF: iface=$DN_IFACE node=$DN_NODE nodename=$DN_NAME service=$DN_SVC eingetragen."
 	else
-		echo "$CONF: node=$DN_NODE nodename=$DN_NAME service=$DN_SVC - unveraendert."
+		echo "$CONF: iface=$DN_IFACE node=$DN_NODE nodename=$DN_NAME service=$DN_SVC - unveraendert."
 	fi
 elif [ $NEWCONF = 1 ]; then
 	echo "WARNUNG: keine Adresse abgefragt - in $CONF node= eintragen!"
@@ -153,6 +156,12 @@ Laufende Dienste wurden NICHT neu gestartet:
   - dnhost NUR per Reboot umstellen: er muss die Stations-MAC vor S69inet
     setzen; ein Neustart bei laufendem IP faellt auf die Karten-MAC zurueck.
 EOF
+# Eigene Karte ohne IP: dnhost kann sofort starten
+IF=`getconf iface`
+if netstat -in 2>/dev/null | grep "^$IF " | awk '{ print $4 }' | grep '^[0-9]' > /dev/null; then :; else
+	echo "    Ausnahme: $IF traegt kein IP - hier geht es ohne Reboot:"
+	echo "    /etc/init.d/decnet start"
+fi
 if [ $NODECHG = 1 ]; then
 	echo ""
 	echo "ACHTUNG: DECnet-Adresse geaendert ($old_node -> $DN_NODE)."

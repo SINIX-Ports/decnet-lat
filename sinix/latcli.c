@@ -277,6 +277,7 @@ struct nccfg {
     int  wait;          /* seconds to listen when the cache misses */
     int  max;
     char file[200];
+    char iface[32];
 };
 
 /* trim leading/trailing blanks and a single pair of surrounding quotes */
@@ -293,7 +294,7 @@ static char *trim(char *s)
     return s;
 }
 
-/* read nodecache* / latcli_wait from the central /etc/default/decnet */
+/* read nodecache* / latcli_wait / iface from the central /etc/default/decnet */
 static void read_defaults(struct nccfg *c)
 {
     FILE *f;
@@ -301,6 +302,7 @@ static void read_defaults(struct nccfg *c)
 
     c->on = 1; c->wait = 30; c->max = 1024;
     strcpy(c->file, "/var/decnet/nodecache");
+    strcpy(c->iface, DEFAULT_IF);
 
     f = fopen(DECNET_DEF, "r");
     if (!f) return;
@@ -316,6 +318,10 @@ static void read_defaults(struct nccfg *c)
         else if (!strcmp(k, "nodecache_file")) { if (*v) { strncpy(c->file, v, sizeof c->file - 1); c->file[sizeof c->file - 1] = 0; } }
         else if (!strcmp(k, "nodecache_max"))  { if (*v) c->max = atoi(v); }
         else if (!strcmp(k, "latcli_wait"))    { if (*v) c->wait = atoi(v); }
+        else if (!strcmp(k, "iface")) {
+            v[strcspn(v, " \t#")] = 0;
+            if (*v && strlen(v) < sizeof c->iface) strcpy(c->iface, v);
+        }
     }
     fclose(f);
 }
@@ -325,13 +331,14 @@ int main(int argc, char **argv)
     static unsigned char lat_mcast[6] = {0x09,0x00,0x2b,0x00,0x00,0x0f};
     struct lat_env e;
     struct nccfg cf;
-    const char *iface = DEFAULT_IF, *service = 0, *port = "SINIX", *nodename = "SINIX";
+    const char *iface, *service = 0, *port = "SINIX", *nodename = "SINIX";
     char path[64];
     ulong style = 0;
     int verbose = 0, fl, i, nloaded = -1;
     unsigned long t0;
 
     read_defaults(&cf);         /* central config; CLI flags override below */
+    iface = cf.iface;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-v")) verbose = 1;

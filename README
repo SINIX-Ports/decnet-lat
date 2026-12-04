@@ -5,7 +5,8 @@
 Portierung des portablen Cores aus Torsten Buelcks "amiga-decnet"
 (https://github.com/torstenbuelck/amiga-decnet, GPL-2.0-or-later) auf
 SINIX-Z 5.42 (i386) mit einem eigenen DLPI-Backend. Lauffaehig und
-end-to-end bewiesen auf der PCD-5T (wd0 = SMC/WD-80x3, 10 Mbit).
+end-to-end bewiesen auf der PCD-5T (wd0 = SMC/WD-80x3, 10 Mbit). Seit
+2.10.01 auch fuer Reliant UNIX-N 5.45 auf MIPS (RM200, pnet1).
 
 Protokoll-Core (DECnet NSP/Routing/Session, LAT) stammen von Torsten
 Buelck und leiten sich von Christine Caulfields Linux-dnprogs/latd ab.
@@ -60,6 +61,7 @@ init/      decnet          Init-Script dnhost    (als /etc/init.d/decnet)
 pkg/build/ pkginfo, prototype, request, postinstall, preremove (SVR4-Paketbau)
 pkg/build-reg/ DECnetREG + Scripts fuer das Lizenz-Experiment (make package-lic)
 pkg/i386/  fertiges Paket decnetlat-<VERSION>-i386.pkg (ohne Lizenzschluessel)
+pkg/mips/  fertiges Paket decnetlat-<VERSION>-mips.pkg (Reliant UNIX)
 Makefile   baut alles (make), SVR4-Paket (make package)
 README     diese Datei
 
@@ -72,12 +74,14 @@ liegen auf dem Pi, nicht hier.
 ---------------------------------------------------------------------------
    make            # nativer cc; baut dnhost, latcli, latgwd, latcached,
                    #   latcview, dlpiprobe, mcprobe
-   make CC=gcc     # alternativ mit gcc 3.4.6 (/usr/local/bin)
+   make CC=gcc     # alternativ mit gcc 3.4.6 (/usr/local/bin); auf der RM200
+                   #   (Reliant UNIX-N 5.45, MIPS) mit gcc 3.0.2 gebaut
 
- Compiler des ausgelieferten Pakets: nativer SINIX-cc (SCDE 5.0,
+ Compiler des ausgelieferten i386-Pakets: nativer SINIX-cc (SCDE 5.0,
  /usr/ccs/bin/cc) auf SINIX-Z 5.42 i386 (PCD-5T), ohne Optimierung (CFLAGS
  leer). Die Binaries tragen nur SCDE-Stempel (acomp/as/optim (SCDE) 5.0),
  keinen GCC-Stempel. Der gcc-Build ist moeglich, aber nicht der Paket-Build.
+ Das MIPS-Paket ist mit gcc 3.0.2 gebaut (O32, ohne Optimierung).
 
 Stolpersteine (alle geloest, hier dokumentiert):
  * Das SINIX-5.42-libc hat KEIN vsnprintf()/snprintf() (C99/SUSv2).
@@ -329,8 +333,9 @@ Stolpersteine (alle geloest, hier dokumentiert):
  Der SINIX-Rechner meldet sich auf dem LAN wie ein DEC-Geraet (eigene DLPI-Streams
  fuer Ethertype 6002 und 9000 neben DECnet 6003):
    - REQUEST ID -> SYSTEM ID: Maint.-Version 3.0.0, Funktionen Loop +
-     Data link counters, Hardware-Adresse, Geraet 77 = WD8 "WD8003 Family",
-     Software "SINIX DECnetLAT"; dazu alle 8-12 Minuten ein SYSID an den
+     Data link counters, Hardware-Adresse, Geraet nach Treiber (wd: 77 =
+     WD8003 Family, pnet: 43 = DEPCA, sonst keins), Software "SINIX
+     DECnetLAT"; dazu alle 8-12 Minuten ein SYSID an den
      Console-Multicast AB-00-00-02-00-00
    - REQUEST COUNTERS -> COUNTERS (Bytes/Frames/Multicast; gezaehlt wird,
      was durch dnhosts Streams laeuft, nicht die ganze Karte)
@@ -515,27 +520,34 @@ Stolpersteine (alle geloest, hier dokumentiert):
 ---------------------------------------------------------------------------
  PAKET (pkgadd) - empfohlener Weg statt der Handinstallation oben
 ---------------------------------------------------------------------------
- Fertiges Paket: pkg/i386/decnetlat-<VERSION>-i386.pkg liegt im Repo und
- laesst sich ohne Lizenzschluessel direkt installieren (nur die aktuelle
- Version; aeltere stehen in der Git-Historie). Gebaut mit dem nativen
- SINIX-cc (SCDE 5.0), siehe BAUEN.
+ Fertige Pakete liegen im Repo und lassen sich ohne Lizenzschluessel direkt
+ installieren (nur die aktuelle Version; aeltere in der Git-Historie):
+   pkg/i386/decnetlat-<VERSION>-i386.pkg   SINIX-Z (Intel), ARCH=i386,
+                                           nativer SINIX-cc (SCDE 5.0)
+   pkg/mips/decnetlat-<VERSION>-mips.pkg   Reliant UNIX-N (MIPS), ARCH=R3000,
+                                           gcc 3.0.2; gebaut unter 5.45
 
- make package   (als normaler User) baut es neu aus pkg/build/ - SVR4-Paket
- DECnetLAT (relocatable, BASEDIR=/opt) als Datastream, Ziel pkg/i386/.
+ make package   (als normaler User) baut das SVR4-Paket DECnetLAT neu aus
+ pkg/build/ (relocatable, BASEDIR=/opt). Architektur und Zielverzeichnis
+ kommen aus uname -s (pkg/build/platform.sh):
+   SINIX-N, -P, -Y / ReliantUNIX-N, -P, -Y   ARCH=R3000, pkg/mips/
+   SINIX-L, -M, -Z                           ARCH=i386,  pkg/i386/
+ Von Hand: make ARCH=... PLAT=... package. Mit gcc: make CC=gcc package.
 
  Installation als root - Pfad ABSOLUT, sonst haelt SVR4 ihn fuer einen
  Geraete-Alias:
-   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
+   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.01-i386.pkg
 
- pkgadd fragt dabei (request-Script) DECnet-Adresse, Knotennamen und LAT-
- Service-Namen ab und prueft die Syntax: area.node mit area 1-63 / node
- 1-1023, Name 1-6 Zeichen A-Z/0-9 mit mind. einem Buchstaben (DECnet Phase
+ pkgadd fragt dabei (request-Script) Netzwerk-Schnittstelle, DECnet-Adresse,
+ Knotennamen und LAT-Service-Namen ab und prueft die Eingaben: Schnittstelle
+ unter /dev/dlpi vorhanden (Vorschlag: eine Karte ohne IP), area.node mit
+ area 1-63 / node 1-1023, Name 1-6 Zeichen A-Z/0-9 mit mind. einem Buchstaben (DECnet Phase
  IV), Service 1-16 Zeichen aus A-Z 0-9 $ - _ . (LAT). Vorschlag = Werte aus
  einer vorhandenen /etc/default/decnet, sonst Name aus dem Hostnamen und
  Service = Name; vor dem Bestaetigen wird die Stations-MAC angezeigt.
  Nicht-interaktiv (Antworten vorab in eine Response-Datei):
-   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
-   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.00-i386.pkg
+   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.01-i386.pkg
+   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.01-i386.pkg
 
  Layout:  /opt/decnet-lat/bin    dnlogin, dnmail, dnmop, dnfal+dndir/dntype/dncopy/dndel, dnnodes, latcli, latcview
           /opt/decnet-lat/sbin   dnhost, falsrv, mailsrv, latgwd, latcached, dlpiprobe, mcprobe
@@ -549,8 +561,8 @@ Stolpersteine (alle geloest, hier dokumentiert):
      alles per installf beim Paket registriert
    - vorhandene Alt-Scripts einmalig nach /var/decnet/prepkg/ gesichert
    - /etc/default/decnet aus der Vorlage angelegt, wenn keine existiert;
-     in eine bestehende werden NUR node=, nodename= und service= eingetragen (alte
-     Fassung vorher nach /var/decnet/prepkg/default.decnet.<zeit>). Die
+     in eine bestehende werden NUR iface=, node=, nodename= und service=
+     eingetragen (alte Fassung vorher nach /var/decnet/prepkg/default.decnet.<zeit>). Die
      Datei bleibt auch bei pkgrm erhalten. Neue Adresse gilt ab Reboot.
    - haengt an /etc/profile einen markierten Block an, der
      /opt/decnet-lat/bin und /opt/decnet-lat/sbin an PATH anfuegt (sh, ksh,
@@ -560,7 +572,8 @@ Stolpersteine (alle geloest, hier dokumentiert):
    - traegt in /etc/mail/mailsurr eine Regel fuer KNOTEN::BENUTZER ein
      (VMS-Mail per dnmail; Sicherung vorher, pkgrm entfernt sie)
    - startet KEINE Dienste neu. latgwd/latcached per init.d stop/start
-     umstellbar; dnhost NUR per Reboot (MAC muss vor S69inet gesetzt werden)
+     umstellbar; dnhost NUR per Reboot (MAC muss vor S69inet gesetzt werden).
+     Ausnahme: traegt die Karte kein IP, geht /etc/init.d/decnet start sofort.
 
  pkgrm DECnetLAT stoppt die Dienste, nimmt Init-Scripts und Links raus;
  /etc/default/decnet und /var/decnet (Node-Cache) bleiben.
@@ -613,9 +626,11 @@ Stolpersteine (alle geloest, hier dokumentiert):
 ---------------------------------------------------------------------------
  Getestete Hardware / Netzwerkkarten
 ---------------------------------------------------------------------------
- Getestet NUR mit der WD8013EBT (Western Digital/SMC, 16-Bit-ISA, 8390-
- Chip, 16 KB Karten-RAM) am SINIX-Treiber wd, auf beiden Testrechnern
- gleich konfiguriert:
+ Getestet sind genau zwei Karten: die WD8013EBT am Treiber wd (Intel) und
+ der AMD PCnet-PCI am Treiber pnet (MIPS).
+
+ 1) WD8013EBT (Western Digital/SMC, 16-Bit-ISA, 8390-Chip, 16 KB Karten-RAM)
+ am SINIX-Treiber wd, auf beiden Testrechnern gleich konfiguriert:
    PCD-5T (SINIX-Z 5.42 i386)  /dev/dlpi/wd0  I/O 300-31F  RAM D8000-DBFFF  IRQ 9
    WX200  (SINIX-Z 5.42 i386)  /dev/dlpi/wd0  I/O 300-31F  RAM D8000-DBFFF  IRQ 10
  Was mit wd nachgewiesen ist: DL_SET_PHYS_ADDR auf die DECnet-MAC
@@ -627,6 +642,19 @@ Stolpersteine (alle geloest, hier dokumentiert):
  = DL_UNSUPPORTED. Einmal beobachtet: wd-Treiberzustand nach vielen
  kill -9 der Daemons kaputt (kein Empfang mehr), Reboot half.
 
+ 2) AMD Am79C970 (PCnet-PCI, Nachfolger des LANCE Am7990) am Treiber pnet,
+ RM200 mit Reliant UNIX-N 5.45:
+   /dev/dlpi/pnet0  onboard          IP
+   /dev/dlpi/pnet1  PCI-Steckplatz   DECnet/LAT, kein IP
+ Auf pnet1 nachgewiesen: DL_SET_PHYS_ADDR auf die DECnet-MAC im laufenden
+ Betrieb (ohne Reboot, weil kein IP darauf liegt), Multicasts, LAT-Empfang,
+ Router-Hello, MOP (id, counters, loop) und NML-Links in beide Richtungen.
+ Auf pnet0 meldet DL_SET_PHYS_ADDR bei laufendem IP DL_BUSY, wie wd; der
+ Start vor IP ist dort nicht getestet.
+ /dev/dlpi/pnet* ist nur fuer root zugaenglich (wd0: fuer alle). latcli
+ braucht dort also root; dnlogin, dndir, dnmop usw. nicht, sie gehen ueber
+ dnhost.
+
  ANDERE KARTEN/TREIBER SIND UNGETESTET und muessen geprueft werden,
  bevor man sich auf sie verlaesst - besonders:
    - DL_SET_PHYS_ADDR: setzt der Treiber die Stations-MAC (sonst faellt
@@ -636,7 +664,8 @@ Stolpersteine (alle geloest, hier dokumentiert):
      (MOP), CF-00-00-00-00-00 (Loopback), 09-00-2B-00-00-0F (LAT)
    - mehrere gebundene Streams parallel (dnhost, latgwd, latcached)
    - Mindestrahmenlaenge/Padding (dnhost polstert selbst auf 46 Bytes)
- Werkzeuge dafuer: dlpiprobe (DLPI-Faehigkeiten, MAC setzen), mcprobe
+ Werkzeuge dafuer: dlpiprobe (DLPI-Faehigkeiten; MAC setzen mit
+ "dlpiprobe /dev/dlpi/<if> ubset addr=<freie area.node>"), mcprobe
  (Multicast-Empfang auf eigenem Stream), dnmop id/loop (MOP-Antwort),
  dnnodes/dnlogin gegen einen VMS-Knoten.
 
