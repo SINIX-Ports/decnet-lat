@@ -198,7 +198,7 @@ int main(void)
 	char rcpt[MAXRCPT][64], from[400], date[64];
 	char *msg;
 	long mlen = 0, mmax = 64L * 1024L;
-	int type, len, n, nr = 0, ok[MAXRCPT], i, o;
+	int type, len, n, nr = 0, ok[MAXRCPT], i, o, dnmail = 0;
 	time_t now;
 	struct tm *tm;
 	static const char *wd[] = { "Sun","Mon","Tue","Wed","Thu","Fri","Sat" };
@@ -211,6 +211,9 @@ int main(void)
 	strncpy(node, o < len ? (char *)buf + o : "", sizeof node - 1);
 	node[sizeof node - 1] = 0;
 	if (!node[0]) strcpy(node, "UNKNOWN");
+	/* our own dnmail sends the short form (To, Subject), VMS the long one */
+	if (o < len) o += (int)strlen((char *)buf + o) + 1;
+	if (o < len && !strcmp((char *)buf + o, "DNMAIL")) dnmail = 1;
 	node_name(node, sizeof node);
 	put_frame(FR_OK, (const unsigned char *)"mail", 4);
 
@@ -232,9 +235,11 @@ int main(void)
 			logm("refused recipient %s%s", rec, 0);
 		}
 	}
-	/* To line, CC line, subject, one more record (as vmsmaild) */
-	if (record(to, sizeof to) < 0 || record(cc, sizeof cc) < 0 ||
-	    record(subject, sizeof subject) < 0 || record(rec, sizeof rec) < 0)
+	/* VMS: To line, CC line, subject, one more record (as vmsmaild);
+	   dnmail: To line and subject only */
+	cc[0] = 0;
+	if (record(to, sizeof to) < 0 || (!dnmail && record(cc, sizeof cc) < 0) ||
+	    record(subject, sizeof subject) < 0 || (!dnmail && record(rec, sizeof rec) < 0))
 		return 1;
 
 	/* header for rmail: postmark line, then RFC 822 header */

@@ -1,7 +1,9 @@
 # prototype - DECnetLAT (SVR4-Paket, relocatable, BASEDIR=/opt)
 # Zielpfade relativ zu BASEDIR; Quellen relativ zum Quellbaum (pkgmk -r).
 # 'i'-Dateien sucht pkgmk dagegen relativ zu diesem Verzeichnis (pkg/build/).
-# Init-Scripts und rc-Links haengt postinstall per installf ein.
+# Init-Scripts, rc-Links und die dnfal-Links (dndir, dncopy ...) haengt
+# postinstall per installf ein: relative Linkziele im Paket loest das pkgadd
+# von SINIX-Z gegen BASEDIR auf (/opt/dnfal), das von Reliant UNIX nicht.
 i pkginfo
 i copyright=../../LICENSE
 i request
@@ -18,11 +20,6 @@ f none decnet-lat/bin/dnmail=dnmail 0755 bin bin
 f none decnet-lat/bin/dnmop=dnmop 0755 bin bin
 f none decnet-lat/bin/dnfal=dnfal 0755 bin bin
 f none decnet-lat/bin/dnnodes=dnnodes 0755 bin bin
-s none decnet-lat/bin/dndir=dnfal
-s none decnet-lat/bin/dntype=dnfal
-s none decnet-lat/bin/dncopy=dnfal
-s none decnet-lat/bin/dndel=dnfal
-s none decnet-lat/bin/dnren=dnfal
 f none decnet-lat/bin/latcli=latcli 0755 bin bin
 f none decnet-lat/bin/latcview=latcview 0755 bin bin
 f none decnet-lat/sbin/dnhost=dnhost 0755 bin bin

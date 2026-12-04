@@ -197,7 +197,7 @@ static void svc_connect(struct dn_link *l, const struct dn_conninfo *ci, struct 
 {
 	struct fs *f = (struct fs *)0;
 	int i, p[2], fl;
-	unsigned char auth[160];
+	unsigned char auth[200];
 	unsigned n = 0;
 	size_t k;
 
@@ -245,12 +245,15 @@ static void svc_connect(struct dn_link *l, const struct dn_conninfo *ci, struct 
 		return;
 	}
 	dn_set_user(l, f);
-	/* AUTH: user\0password\0default\0node\0 - the answer decides
-	   accept/reject (mailsrv answers OK at once) */
+	/* AUTH: user\0password\0default\0node\0, for mailsrv also the remote
+	   task name\0 - the answer decides accept/reject (mailsrv: OK at once) */
 	k = strlen(ci->user); memcpy(auth + n, ci->user, k); n += (unsigned)k; auth[n++] = 0;
 	k = strlen(ci->password); memcpy(auth + n, ci->password, k); n += (unsigned)k; auth[n++] = 0;
 	k = strlen(g_default); memcpy(auth + n, g_default, k); n += (unsigned)k; auth[n++] = 0;
 	k = strlen(f->from); memcpy(auth + n, f->from, k); n += (unsigned)k; auth[n++] = 0;
+	if (sv == &MAILS) {
+		k = strlen(ci->srcname); memcpy(auth + n, ci->srcname, k); n += (unsigned)k; auth[n++] = 0;
+	}
 	fs_send(f, FR_AUTH, auth, n);
 	memset(auth, 0, sizeof auth);
 	if (sv == &FAL)
