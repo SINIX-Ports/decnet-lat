@@ -664,7 +664,12 @@ Stolpersteine (alle geloest, hier dokumentiert):
  (1) Ob der SNI-Treiber Karten anderer Hersteller erkennt, ist offen.
  (2) Unter Reliant UNIX setzt die Schicht ullc die aktuelle MAC der Karte als
      Absender ein (auf pnet1 mit srcprobe geprueft, beide Adressformen).
-     DECnet Phase IV sieht aber auch beim Senden die DECnet-MAC vor.
+     Das reicht fuer DECnet NICHT: im Versuch (Empfang promiscuous, Senden
+     mit der Karten-MAC) nahm ein VMS-Router den Knoten nicht als Nachbarn an
+     (NCP: unreachable), Verbindungen kamen nicht zustande, auch nicht
+     zwischen zwei SINIX-Rechnern, weil die ueber den Router laufen. Nur MOP
+     zwischen den SINIX-Rechnern ging. Eine Karte muss also auch mit der
+     DECnet-MAC SENDEN koennen.
  (3) Der Treiber lehnt zusaetzliche Stationsadressen ab; der Chip hat einen
      Multi-IA-Modus, der in /etc/conf/pack.d/mac596/space.c aus ist.
  Werkzeug dafuer: make srcprobe (Senden/Empfangen mit zweiter MAC).
