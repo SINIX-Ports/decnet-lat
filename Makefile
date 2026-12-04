@@ -51,6 +51,10 @@ dnmop: sinix/dnmop.c sinix/dnclient.c sinix/compat.c sinix/mopdev.h sinix/mopimg
 dnmail: sinix/dnmail.c sinix/dnclient.c sinix/compat.c
 	$(CC) $(CFLAGS) sinix/dnmail.c sinix/dnclient.c sinix/compat.c -o dnmail -lsocket -lnsl
 
+# Zweite MAC auf einer Karte? (Entwicklungswerkzeug, nicht installiert)
+srcprobe: sinix/srcprobe.c
+	$(CC) $(CFLAGS) sinix/srcprobe.c -o srcprobe
+
 # Test von falsrv ohne Netz und ohne root (nicht installiert):
 #   ./faltest ./falsrv <eigener-user>
 faltest: sinix/faltest.c dap/dap.c sinix/compat.c falsrv
@@ -142,5 +146,5 @@ package-lic: all
 	    pkgtrans -s $(LICSPOOL) `pwd`/decnetlat-lic-$(VERSION)-$$p.pkg DECnetREG DECnetLAT
 
 clean:
-	rm -f dnhost falsrv faltest nmlprobe mailsrv dnmail dnmop dnlogin dnfal dnnodes dndir dntype dncopy dndel dnren latcli latgwd latcached latcview dlpiprobe mcprobe *.o *.pkg
+	rm -f dnhost falsrv faltest nmlprobe srcprobe mailsrv dnmail dnmop dnlogin dnfal dnnodes dndir dntype dncopy dndel dnren latcli latgwd latcached latcview dlpiprobe mcprobe *.o *.pkg
 	rm -rf pkg/build/gen pkg/build-reg/gen

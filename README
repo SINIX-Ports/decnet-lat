@@ -46,6 +46,7 @@ sinix/     SINIX-spezifisch:
              mopimg.c     *** Boot-Images: MOP/VMS, a.out, ELF32 (NEU) ***
              dnmail.c     *** MAIL-11-Versand, auch fuer mailsurr (NEU) ***
              faltest.c    *** Test von falsrv ohne Netz (nicht installiert) ***
+             srcprobe.c   *** Probe: zweite MAC je Karte (nicht installiert) ***
              latcli.c     *** LAT-Client ueber DLPI (NEU) ***
              latgwd.c     *** LAT->Telnet-Gateway-Daemon (NEU) ***
              latcached.c  *** LAT-Node-Cache-Daemon (NEU) ***
@@ -64,6 +65,7 @@ pkg/i386/  fertiges Paket decnetlat-<VERSION>-i386.pkg (ohne Lizenzschluessel)
 pkg/mips/  fertiges Paket decnetlat-<VERSION>-mips.pkg (Reliant UNIX)
 Makefile   baut alles (make), SVR4-Paket (make package)
 README     diese Datei
+CHANGES    Aenderungen je Version
 
 Die Linux-seitigen Tester (dnloop = DECnet-MIRROR-Loop, dntool = DECnet/LAT-
 Toolbox) laufen NICHT auf SINIX (AF_PACKET, kein Kernel-DECnet noetig) und
@@ -631,8 +633,44 @@ Stolpersteine (alle geloest, hier dokumentiert):
 ---------------------------------------------------------------------------
  Getestete Hardware / Netzwerkkarten
 ---------------------------------------------------------------------------
- Getestet sind genau zwei Karten: die WD8013EBT am Treiber wd (Intel) und
- der AMD PCnet-PCI am Treiber pnet (MIPS).
+ GESICHERT (DECnet und LAT ausgiebig damit getestet):
+
+ Karte / Chip              Treiber  System                 Multi-MAC
+ ------------------------  -------  ---------------------  --------------
+ WD8013EBT (ISA, 8390)     wd       SINIX-Z 5.42 (Intel)   nein
+ AMD Am79C970 PCnet-PCI    pnet     Reliant UNIX-N 5.45    nein
+   (LANCE-Familie)                  (RM200, MIPS)
+
+ NOCH ZU TESTEN (keine davon lief bisher mit DECnetLAT):
+
+ Karte / Chip              Treiber  Bus          Multi-MAC moeglich?
+ ------------------------  -------  -----------  -------------------------
+ ZX-Karten, DEC 21x4x      zx       PCI          Empfang: aussichtsreich
+   (Tulip)                                       Senden: offen (2)
+ SMC mit DEC 21x4x         zx ? (1) PCI          wie ZX, falls der Treiber
+   (Tulip)                                       die Karte erkennt
+ Intel i82596              et       onboard,     Empfang: evtl. mit
+                           (mac596) EISA         geaendertem space.c (3)
+                                                 Senden: offen (2)
+ EXOS 205                  ?        ISA          unbekannt (Firmware)
+ EXOS 201                  ?        Multibus I   unbekannt (Firmware)
+ NE2000 (8390)             ne ?     ISA          vermutlich nein (wie wd)
+
+ Multi-MAC heisst: DECnet bekommt seine MAC AA-00-04-00-xx-xx ZUSAETZLICH
+ zur Karten-MAC, IP bleibt unberuehrt, DECnet laesst sich ohne Reboot
+ starten und stoppen. DECnetLAT unterstuetzt das bisher NICHT. Die Angaben
+ stammen aus dem Lesen der Treiber und aus Chipwissen, nicht aus Tests:
+ (1) Ob der SNI-Treiber Karten anderer Hersteller erkennt, ist offen.
+ (2) Unter Reliant UNIX setzt die Schicht ullc nach bisheriger Kenntnis
+     immer die Karten-MAC als Absender ein. DECnet Phase IV braucht aber
+     auch beim Senden die DECnet-MAC. Wird noch untersucht.
+ (3) Der Treiber lehnt zusaetzliche Stationsadressen ab; der Chip hat einen
+     Multi-IA-Modus, der in /etc/conf/pack.d/mac596/space.c aus ist.
+ Werkzeug dafuer: make srcprobe (Senden/Empfangen mit zweiter MAC).
+
+ Ohne Multi-MAC ist eine eigene Karte ohne IP der bequemste Weg (pnet1, unten).
+
+ Einzelheiten zu den beiden gesicherten Karten:
 
  1) WD8013EBT (Western Digital/SMC, 16-Bit-ISA, 8390-Chip, 16 KB Karten-RAM)
  am SINIX-Treiber wd, auf beiden Testrechnern gleich konfiguriert:
@@ -660,7 +698,7 @@ Stolpersteine (alle geloest, hier dokumentiert):
  braucht dort also root; dnlogin, dndir, dnmop usw. nicht, sie gehen ueber
  dnhost.
 
- ANDERE KARTEN/TREIBER SIND UNGETESTET und muessen geprueft werden,
+ ALLE ANDEREN KARTEN/TREIBER SIND UNGETESTET und muessen geprueft werden,
  bevor man sich auf sie verlaesst - besonders:
    - DL_SET_PHYS_ADDR: setzt der Treiber die Stations-MAC (sonst faellt
      dnhost auf Promiscuous-Empfang zurueck, gesendet wird dann mit der
