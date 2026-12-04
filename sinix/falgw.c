@@ -230,6 +230,7 @@ static void svc_connect(struct dn_link *l, const struct dn_conninfo *ci, struct 
 		dup2(p[1], 0);
 		for (fd = 3; fd < 64; fd++) close(fd);   /* not the DLPI stream etc. */
 		setsid();
+		signal(SIGPIPE, SIG_DFL);       /* dnhost ignores it */
 		if (g_verbose > 2) execl(sv->path, sv->argv0, "-v", (char *)0);
 		else execl(sv->path, sv->argv0, (char *)0);
 		_exit(127);

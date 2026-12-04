@@ -422,6 +422,9 @@ int dnenv_open(const char *ifname, dn_u16 addr, int verbose)
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+    /* a local client (dncopy, dnlogin ...) that ends while we write to it must
+       not take dnhost down: SINIX-Z raises SIGPIPE, Reliant UNIX does not */
+    signal(SIGPIPE, SIG_IGN);
     last_tick = now_ms();
     dn_tick(0);
     return 0;
