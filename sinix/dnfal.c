@@ -109,11 +109,15 @@ static int print_entry(void *ud, const struct dap_dirent *e)
 	return 0;
 }
 
-struct out { FILE *f; long bytes, records; };
+struct out { FILE *f; long bytes, records, size; };   /* size: announced, 0 = unknown */
 
 static int write_record(void *ud, const unsigned char *p, long n, int text)
 {
 	struct out *o = (struct out *)ud;
+	/* files that are no multiple of 512 arrive as fixed 512-byte records,
+	   the last one padded; the attributes told the exact length */
+	if (!text && n == 512 && o->size > o->bytes && o->size - o->bytes < n)
+		n = o->size - o->bytes;
 	if (n > 0 && fwrite(p, 1, (size_t)n, o->f) != (size_t)n)
 		return 1;
 	if (text)
@@ -221,10 +225,9 @@ int main(int argc, char **argv)
 			fprintf(stderr, "%s: %s\n", prog, d->error);
 	} else if (!strcmp(cmd, "type")) {
 		struct out o;
-		long size;
 		memset(&o, 0, sizeof o);
 		o.f = stdout;
-		if (dap_get(d, r.spec, write_record, &o, &size) == 0) rc = 0;
+		if (dap_get(d, r.spec, write_record, &o, &o.size) == 0) rc = 0;
 		else fprintf(stderr, "%s: %s\n", prog, d->error);
 	} else if (!strcmp(cmd, "ren")) {
 		const char *to = strstr(a2, "::") ? strstr(a2, "::") + 2 : a2;
@@ -284,7 +287,6 @@ int main(int argc, char **argv)
 	} else {                                    /* fetch */
 		const char *local = a2;
 		struct out o;
-		long size;
 		static char nm[256];
 
 		if (!local) {
@@ -300,7 +302,7 @@ int main(int argc, char **argv)
 		if (!(o.f = fopen(local, "w"))) {
 			perror(local);
 		} else {
-			if (dap_get(d, r.spec, write_record, &o, &size) == 0) {
+			if (dap_get(d, r.spec, write_record, &o, &o.size) == 0) {
 				double t = now() - t0;
 				printf("%s::%s -> %s: %ld bytes, %ld records in %.1f s\n",
 				       r.nodename, r.spec, local, o.bytes, o.records, t);
