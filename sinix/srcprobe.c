@@ -26,6 +26,7 @@
 #include <stropts.h>
 #include <sys/types.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 
 #define TYPE 0x88B5
 #define TAG  "SRCPROBE"
@@ -67,7 +68,7 @@ static int req(void *p, int len, int pri, ulong want, const char *what)
 		d.maxlen = sizeof dbuf; d.buf = (char *)dbuf; d.len = 0;
 		fl = 0;
 		if (getmsg(fd, &c, &d, &fl) < 0) { perror(what); return -1; }
-		if (c.len < (int)sizeof(ulong)) continue;
+		if (c.len < DL_PRIMLEN) continue;
 		if (((dl_error_ack_t *)cbuf)->dl_primitive == want) return 0;
 		if (((dl_error_ack_t *)cbuf)->dl_primitive == DL_ERROR_ACK) {
 			dl_error_ack_t *e = (dl_error_ack_t *)cbuf;

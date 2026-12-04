@@ -22,6 +22,7 @@
 #include <stropts.h>
 #include <sys/types.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 
 #define DEV "/dev/dlpi/wd0"
 #define PPA 0
@@ -40,7 +41,7 @@ static int getack(void)
     ctl.buf = ctlbuf;
     r = getmsg(fd, &ctl, (struct strbuf *)0, &flags);
     if (r < 0) { perror("getmsg"); return -1; }
-    if (ctl.len < (int)sizeof(ulong)) { fprintf(stderr, "short ack (%d)\n", ctl.len); return -1; }
+    if (ctl.len < DL_PRIMLEN) { fprintf(stderr, "short ack (%d)\n", ctl.len); return -1; }
     return ctl.len;
 }
 
@@ -55,7 +56,7 @@ static int putreq2(void *buf, int len, int hi)
 }
 static int putreq(void *buf, int len) { return putreq2(buf, len, 0); }
 
-static ulong prim_of(void) { return ((ulong *)ctlbuf)[0]; }
+static ulong prim_of(void) { return DL_PRIM(ctlbuf); }
 
 static void show_err(const char *what)
 {

@@ -32,6 +32,7 @@
 #include <stropts.h>
 #include <sys/types.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 
 static int fd;
 static char cbuf[512];
@@ -50,7 +51,7 @@ static ulong ack(void)
     int fl = 0;
     c.maxlen = sizeof cbuf; c.len = 0; c.buf = cbuf;
     if (getmsg(fd, &c, (struct strbuf *)0, &fl) < 0) return 0;
-    return ((ulong *)cbuf)[0];
+    return DL_PRIM(cbuf);
 }
 static void report(const char *what, ulong want)
 {
@@ -118,8 +119,8 @@ int main(int argc, char **argv)
         nmsg++;
         if (nmsg <= 5) {        /* die ersten Meldungen roh zeigen */
             printf("  msg %ld: ctl.len=%d dat.len=%d flags=%d", nmsg, c.len, d.len, fl);
-            if (c.len >= (int)sizeof(ulong))
-                printf(" prim=0x%lx", (unsigned long)((ulong *)cbuf)[0]);
+            if (c.len >= DL_PRIMLEN)
+                printf(" prim=0x%lx", DL_PRIM(cbuf));
             if (c.len >= (int)sizeof(dl_unitdata_ind_t)) {
                 dl_unitdata_ind_t *x = (dl_unitdata_ind_t *)cbuf;
                 printf(" dst(len %lu off %lu) src(len %lu off %lu)",
@@ -152,7 +153,7 @@ int main(int argc, char **argv)
             }
             continue;
         }
-        if (c.len >= (int)sizeof(dl_unitdata_ind_t) && ((ulong *)cbuf)[0] == DL_UNITDATA_IND) {
+        if (c.len >= (int)sizeof(dl_unitdata_ind_t) && DL_PRIM(cbuf) == DL_UNITDATA_IND) {
             dl_unitdata_ind_t *ind = (dl_unitdata_ind_t *)cbuf;
             unsigned char *dst, *src;
             if (ind->dl_dest_addr_length < 6 || ind->dl_src_addr_length < 6 ||

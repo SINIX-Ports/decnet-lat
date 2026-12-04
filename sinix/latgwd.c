@@ -17,6 +17,7 @@
 #include <sys/time.h>
 #include <sys/socket.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -102,7 +103,7 @@ static int dl_getack(void)
     return ctl.len;
 }
 
-static ulong dl_prim(void) { return ((ulong *)dlbuf)[0]; }
+static ulong dl_prim(void) { return DL_PRIM(dlbuf); }
 
 static void dl_errmsg(const char *what)
 {
@@ -215,7 +216,7 @@ static void drain_dlpi(void)
         dat.maxlen = (int)sizeof dbuf; dat.len = 0; dat.buf = (char *)dbuf;
         flags = 0;
         if (getmsg(fd, &ctl, &dat, &flags) < 0) break;
-        if (ctl.len >= (int)sizeof(ulong) && ((ulong *)cbuf)[0] == DL_UNITDATA_IND) {
+        if (ctl.len >= DL_PRIMLEN && DL_PRIM(cbuf) == DL_UNITDATA_IND) {
             dl_unitdata_ind_t *ind = (dl_unitdata_ind_t *)cbuf;
             unsigned char *d = (unsigned char *)cbuf + ind->dl_dest_addr_offset;
             unsigned char *s = (unsigned char *)cbuf + ind->dl_src_addr_offset;

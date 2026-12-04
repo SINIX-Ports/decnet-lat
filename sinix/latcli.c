@@ -13,6 +13,7 @@
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 #include <stropts.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -68,7 +69,7 @@ static int dl_getack(void)
     return ctl.len;
 }
 
-static ulong dl_prim(void) { return ((ulong *)dlbuf)[0]; }
+static ulong dl_prim(void) { return DL_PRIM(dlbuf); }
 
 static void dl_err(const char *what)
 {
@@ -218,7 +219,7 @@ static void pump(int timeout_ms)
                 dat.maxlen = (int)sizeof dbuf; dat.len = 0; dat.buf = (char *)dbuf;
                 flags = 0;
                 if (getmsg(fd, &ctl, &dat, &flags) < 0) break;
-                if (ctl.len >= (int)sizeof(ulong) && ((ulong *)cbuf)[0] == DL_UNITDATA_IND) {
+                if (ctl.len >= DL_PRIMLEN && DL_PRIM(cbuf) == DL_UNITDATA_IND) {
                     dl_unitdata_ind_t *ind = (dl_unitdata_ind_t *)cbuf;
                     unsigned char *d = (unsigned char *)cbuf + ind->dl_dest_addr_offset;
                     unsigned char *s = (unsigned char *)cbuf + ind->dl_src_addr_offset;
@@ -380,6 +381,7 @@ int main(int argc, char **argv)
     lat_init(&e, (unsigned)(time((time_t *)0) ^ (getpid() << 4)));
 
     signal(SIGINT, on_signal);
+    signal(SIGHUP, on_signal);          /* terminal gone: end the circuit properly */
     signal(SIGTERM, on_signal);
     last_tick = now_ms();
 

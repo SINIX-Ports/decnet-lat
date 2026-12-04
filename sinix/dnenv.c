@@ -13,6 +13,7 @@
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/dlpi.h>
+#include "dlprim.h"
 #include <stropts.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -108,7 +109,7 @@ static int dl_getack(void)
     return ctl.len;
 }
 
-static ulong dl_prim(void) { return ((ulong *)dlbuf)[0]; }
+static ulong dl_prim(void) { return DL_PRIM(dlbuf); }
 
 static void dl_errmsg(const char *what)
 {
@@ -368,7 +369,7 @@ int dnenv_open(const char *ifname, dn_u16 addr, int verbose)
             fprintf(stderr, "station MAC set to DECnet %02x:%02x:%02x:%02x:%02x:%02x\n",
                     mymac[0], mymac[1], mymac[2], mymac[3], mymac[4], mymac[5]);
     } else {
-        ulong e = (((ulong *)dlbuf)[0] == DL_ERROR_ACK)
+        ulong e = (DL_PRIM(dlbuf) == DL_ERROR_ACK)
                       ? ((dl_error_ack_t *)dlbuf)->dl_errno : 0;
         const char *en = e == 2 ? "DL_ACCESS" : e == 21 ? "DL_BUSY" :
                          e == 18 ? "DL_NOTSUPPORTED" : "?";
@@ -511,8 +512,8 @@ void dnenv_pump(int timeout_ms)
                 flags = 0;
                 if (getmsg(fd, &ctl, &dat, &flags) < 0)
                     break;                              /* EAGAIN: queue drained */
-                if (ctl.len >= (int)sizeof(ulong) &&
-                    ((ulong *)cbuf)[0] == DL_UNITDATA_IND) {
+                if (ctl.len >= DL_PRIMLEN &&
+                    DL_PRIM(cbuf) == DL_UNITDATA_IND) {
                     dl_unitdata_ind_t *ind = (dl_unitdata_ind_t *)cbuf;
                     unsigned char *d = (unsigned char *)cbuf + ind->dl_dest_addr_offset;
                     unsigned char *s = (unsigned char *)cbuf + ind->dl_src_addr_offset;
@@ -707,7 +708,7 @@ static void extra_ready(void *u)
         flags = 0;
         if (getmsg(x->fd, &ctl, &dat, &flags) < 0)
             break;
-        if (ctl.len >= (int)sizeof(ulong) && ((ulong *)cbuf)[0] == DL_UNITDATA_IND && dat.len > 0) {
+        if (ctl.len >= DL_PRIMLEN && DL_PRIM(cbuf) == DL_UNITDATA_IND && dat.len > 0) {
             dl_unitdata_ind_t *ind = (dl_unitdata_ind_t *)cbuf;
             unsigned char *d = (unsigned char *)cbuf + ind->dl_dest_addr_offset;
             unsigned char *s = (unsigned char *)cbuf + ind->dl_src_addr_offset;

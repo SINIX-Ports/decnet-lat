@@ -668,9 +668,17 @@ static void do_run(const unsigned char *src, const unsigned char *m, unsigned le
 		return;
 	c->rx_idle = 0;
 	if (m[6] == c->rseq) {
-		/* the node did not see our answer: send it again */
+		/* (SINIX port) Either the node did not see our answer - then it
+		   repeats after its timeout, so our last send is a while ago -
+		   or this answers a repetition of ours. Repeating again in the
+		   second case made both sides echo duplicates for ever and
+		   throughput collapse. The acknowledgement counts either way. */
 		logf_(2, "duplicate seq %u from %s", m[6], c->node);
-		resend_last(c);
+		if (m[7] == c->seq && c->need_ack) {
+			c->need_ack = 0;
+			circ_pump(c, 0);
+		} else if (c->timer >= RETRANS_MS / 2)
+			resend_last(c);
 		return;
 	}
 	c->rseq = m[6];

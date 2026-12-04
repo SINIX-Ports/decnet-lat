@@ -85,6 +85,19 @@ liegen auf dem Pi, nicht hier.
  keinen GCC-Stempel. Der gcc-Build ist moeglich, aber nicht der Paket-Build.
  Das MIPS-Paket ist mit gcc 3.0.2 gebaut (O32, ohne Optimierung).
 
+ Unter Reliant UNIX-N 5.45 ausserdem gebaut und geprueft (nicht als Paket):
+   CDS++, O32      make CC=/opt/CDS++/bin/cc             gebaut, Offline-Tests;
+                                                         Clients im Betrieb
+   CDS++, 64 Bit   make CC=/opt/CDS++/bin/cc \
+                        "CFLAGS=-Klp64 -B64s -L/usr/lib64s"
+                                                         auch dnhost, latgwd und
+                                                         latcached im Betrieb
+ /usr/lib64s enthaelt nur libc.so.1. Fehlt dem Linker libc.so: ein eigenes
+ Verzeichnis mit einem Link libc.so -> /usr/lib64s/libc.so.1 anlegen und mit
+ -L<Verzeichnis> VOR -L/usr/lib64s angeben.
+ DLPI-Primitive sind in jedem Modell 32 Bit, ulong mit -Klp64 aber 64 Bit:
+ dl_primitive deshalb nur ueber DL_PRIM() aus sinix/dlprim.h lesen.
+
 Stolpersteine (alle geloest, hier dokumentiert):
  * Das SINIX-5.42-libc hat KEIN vsnprintf()/snprintf() (C99/SUSv2).
    routing.c (DECnet) und lat.c brauchen sie -> compat.c shimt beide
@@ -543,7 +556,7 @@ Stolpersteine (alle geloest, hier dokumentiert):
 
  Installation als root - Pfad ABSOLUT, sonst haelt SVR4 ihn fuer einen
  Geraete-Alias:
-   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.04-i386.pkg
+   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
 
  pkgadd fragt dabei (request-Script) Netzwerk-Schnittstelle, DECnet-Adresse,
  Knotennamen und LAT-Service-Namen ab und prueft die Eingaben: Schnittstelle
@@ -553,8 +566,8 @@ Stolpersteine (alle geloest, hier dokumentiert):
  einer vorhandenen /etc/default/decnet, sonst Name aus dem Hostnamen und
  Service = Name; vor dem Bestaetigen wird die Stations-MAC angezeigt.
  Nicht-interaktiv (Antworten vorab in eine Response-Datei):
-   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.04-i386.pkg
-   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.04-i386.pkg
+   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
+   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
 
  Layout:  /opt/decnet-lat/bin    dnlogin, dnmail, dnmop, dnfal+dndir/dntype/dncopy/dndel, dnnodes, latcli, latcview
           /opt/decnet-lat/sbin   dnhost, falsrv, mailsrv, latgwd, latcached, dlpiprobe, mcprobe

@@ -5,6 +5,17 @@ Versionen ab 2.03.00: M.xx.yy - xx = neue Teilfunktion, yy = Fehlerkorrektur.
 Davor einstellig (1.0 bis 2.2). Alles vor 2.10.01 entstand in einem frueheren
 Repository; diese Liste ist daraus zusammengefasst.
 
+2.10.05  04.12.2026
+  * LAT unter Last: beide Seiten beantworteten doppelte Pakete immer wieder
+    mit Wiederholungen; die Quittung in einem doppelten Paket wurde nicht
+    ausgewertet. Auf beiden Seiten einer Verbindung aktualisieren.
+  * latgwd nimmt bis zu 16 statt 4 LAT-Verbindungen gleichzeitig an (jeder
+    latcli ist eine eigene). Weitere wurden mit "no session" abgewiesen.
+  * latcli beendet die Verbindung sauber, wenn sein Terminal verschwindet
+    (SIGHUP); vorher blieb sie beim Partner noch minutenlang belegt.
+  * Uebersetzt auch als 64-Bit-Programm (Reliant UNIX, CDS++ mit -Klp64);
+    neu: sinix/dlprim.h. Die Pakete bleiben 32 Bit.
+
 2.10.04  04.12.2026
   * dnhost stuerzte unter SINIX-Z ab, wenn ein lokales Programm (dncopy,
     dnlogin ...) genau endete, waehrend dnhost ihm noch schrieb (SIGPIPE).

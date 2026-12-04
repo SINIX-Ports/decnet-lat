@@ -23,7 +23,7 @@
 #define LAT_ETHERTYPE   0x6004
 #define LAT_NAMELEN     16      /* longest node, service and port name */
 #define LAT_MAXSVC      1024    /* services remembered (node cache) */
-#define LAT_MAXCIRC     4       /* virtual circuits (remote nodes) */
+#define LAT_MAXCIRC     16      /* virtual circuits (remote nodes; every latcli is one) */
 #define LAT_MAXSESS     4       /* sessions per circuit */
 #define LAT_TXBUF       512     /* keys waiting for credit, per session */
 
