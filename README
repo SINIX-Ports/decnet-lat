@@ -556,7 +556,7 @@ Stolpersteine (alle geloest, hier dokumentiert):
 
  Installation als root - Pfad ABSOLUT, sonst haelt SVR4 ihn fuer einen
  Geraete-Alias:
-   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
+   pkgadd -d <Pfad>/pkg/i386/decnetlat-2.10.06-i386.pkg
 
  pkgadd fragt dabei (request-Script) Netzwerk-Schnittstelle, DECnet-Adresse,
  Knotennamen und LAT-Service-Namen ab und prueft die Eingaben: Schnittstelle
@@ -566,8 +566,8 @@ Stolpersteine (alle geloest, hier dokumentiert):
  einer vorhandenen /etc/default/decnet, sonst Name aus dem Hostnamen und
  Service = Name; vor dem Bestaetigen wird die Stations-MAC angezeigt.
  Nicht-interaktiv (Antworten vorab in eine Response-Datei):
-   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
-   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.05-i386.pkg
+   pkgask -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.06-i386.pkg
+   pkgadd -n -r /tmp/dnresp -d <Pfad>/pkg/i386/decnetlat-2.10.06-i386.pkg
 
  Layout:  /opt/decnet-lat/bin    dnlogin, dnmail, dnmop, dnfal+dndir/dntype/dncopy/dndel, dnnodes, latcli, latcview
           /opt/decnet-lat/sbin   dnhost, falsrv, mailsrv, latgwd, latcached, dlpiprobe, mcprobe

@@ -100,7 +100,7 @@ mcprobe: sinix/mcprobe.c
 # VERSION muss zu pkg/build/pkginfo passen. Schema M.xx.yy: xx = neue Teil-
 # funktion (yy dann 00), yy = Fehlerkorrektur.
 PKG     = DECnetLAT
-VERSION = 2.10.05
+VERSION = 2.10.06
 SPOOL   = /tmp/pkgspool
 LICSPOOL = /tmp/pkgspool-lic
 
