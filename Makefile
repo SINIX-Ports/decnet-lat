@@ -68,7 +68,7 @@ dnlogin: sinix/dnlogin.c sinix/dnclient.c cterm/cterm.c sinix/compat.c
 dnfal: sinix/dnfal.c sinix/dnclient.c dap/dap.c sinix/compat.c
 	$(CC) $(CFLAGS) sinix/dnfal.c sinix/dnclient.c dap/dap.c \
 	    sinix/compat.c -o dnfal -lsocket -lnsl
-	for n in dndir dntype dncopy dndel dnren; do rm -f $$n; ln -s dnfal $$n; done
+	for n in dndir dntype dncopy dndel dnren; do rm -f $$n; ln dnfal $$n; done
 
 dnnodes: sinix/dnnodes.c sinix/dnclient.c nml/nml.c sinix/compat.c
 	$(CC) $(CFLAGS) sinix/dnnodes.c sinix/dnclient.c nml/nml.c \

@@ -99,11 +99,11 @@ link /etc/rc0.d/K68decnet    decnet
 link /etc/rc0.d/K67latgwd    latgwd
 link /etc/rc0.d/K67latcached latcached
 
-# dnfal unter seinen Aufrufnamen (absolut, siehe prototype)
+# dnfal unter seinen Aufrufnamen: Hardlinks (absolut, siehe prototype)
 for n in dndir dntype dncopy dndel dnren; do
 	rm -f $DL/bin/$n
-	ln -s $DL/bin/dnfal $DL/bin/$n
-	installf $PKGINST $DL/bin/$n=$DL/bin/dnfal s
+	ln $DL/bin/dnfal $DL/bin/$n
+	installf $PKGINST $DL/bin/$n=$DL/bin/dnfal l
 done
 
 installf -f $PKGINST

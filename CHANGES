@@ -8,6 +8,8 @@ Repository; diese Liste ist daraus zusammengefasst.
 naechste Version
   * Das Paket zeigt die GPL bei der Installation auch auf Intel an (SINIX-Z
     gibt die Lizenzdatei des Pakets nicht von selbst aus).
+  * dndir, dntype, dncopy, dndel und dnren sind Hardlinks auf dnfal statt
+    symbolischer Links.
 
 2.10.05  04.12.2026
   * LAT unter Last: beide Seiten beantworteten doppelte Pakete immer wieder
